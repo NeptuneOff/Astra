@@ -163,3 +163,20 @@ check("Thin disk inner boundary",Rel.diskTemperature(10,1e-8,6)===0&&Rel.diskTem
 let rotCam=new Camera();rotCam.orient(1.2);let rw=rotCam.world(20,40,800,600),rs=rotCam.screen(rw.x,rw.y,800,600);check("Rotated camera inverse transform",Math.hypot(rs[0]-20,rs[1]-40)<1e-9);
 rotCam.zoom(10,20,40,800,600);for(let i=0;i<60;i++)rotCam.update(.016,[]);let rw2=rotCam.world(20,40,800,600);check("Rotating camera zoom anchor",Math.hypot(rw.x-rw2.x,rw.y-rw2.y)<1e-10);
 console.log(count+" total regression tests");
+
+const Stellar=require("./stellar.js"),Atm=require("./atmosphere.js"),Geo=require("./geology.js"),GPU=require("./gpu.js"),Visual=require("./visual.js");
+const atmosphereEarth=P.scenario("earth").bodies[0],profile0=Atm.profile(atmosphereEarth,0),profile10=Atm.profile(atmosphereEarth,10000),profile100=Atm.profile(atmosphereEarth,100000);
+check("Layered atmosphere surface pressure",Math.abs(profile0.pressure-M.pressure(atmosphereEarth))/profile0.pressure<1e-12);
+check("Layered atmosphere monotonic pressure",profile100.pressure<profile10.pressure&&profile10.pressure<profile0.pressure&&profile100.density>0);
+const meteor=P.body("Météore",1e-17,.1,0,0,0,0,"#999999"),meteorMass=meteor.m;check("Meteor ablation removes mass",Atm.ablation(meteor,1e16)>0&&meteor.m<meteorMass);
+const sun=P.scenario("inner").bodies[0];check("Solar wind rate positive",Stellar.windRate(sun)>0);
+const puls=P.body("Pulsar",1.4,12,0,0,0,0,"#ffffff");M.init(puls).spin=2*Math.PI*86400/.1;puls.special={kind:"pulsar",magneticField:1e8};const ps=M.init(puls).spin;
+check("Pulsar magnetic braking",Stellar.spinDown(puls,365.25)>0&&M.init(puls).spin<ps);
+const acc=P.body("BH",10,29.53,0,0,0,0,"#000000");M.init(acc).type="blackhole";const accMass=acc.m;check("Accretion energy reservoir",Stellar.accumulateCapture(acc,{m:1})>0&&acc.m<accMass&&acc.special.accretionEnergy>0);
+let geob=P.scenario("earth").bodies[0];M.init(geob);S.ensure(geob,42);geob.surface.temperature.fill(240);Geo.glaciers(geob,100);let geoTotal=M.init(geob).composition.water*geob.m*P.MS/1000,ice=Geo.iceVolume(geob.surface,geob.r*P.AU);check("Glacier formation conserves total water",ice>0&&Math.abs((ice+geob.surface.waterVolume-geoTotal)/geoTotal)<1e-12);
+geob.surface.temperature.fill(320);Geo.glaciers(geob,1000);check("Glacier melting releases liquid",Geo.iceVolume(geob.surface,geob.r*P.AU)<ice);
+const hmean=()=>geob.surface.height.reduce((a,v,i)=>a+v*S.weights[i],0),oldH=hmean();Geo.erosion(geob.surface,365250000);check("Area-weighted erosion conservation",Math.abs(hmean()-oldH)<1e-8);
+let pixels=new Uint8ClampedArray(48*24*4);pixels.fill(255);Geo.importRelief(geob.surface,pixels,-100,100);check("Heightmap white elevation",geob.surface.height.every(h=>Math.abs(h-100)<1e-8));
+const packed=GPU.pack(bigGal.p);check("WebGPU buffer packing",packed.state.length===20000&&packed.mass.length===5000&&packed.groups.length===5000);
+const sprite=Visual.shade(geob,0,0,null);check("Pixel sprite alpha and size",sprite.data.length===64*64*4&&sprite.data[3]===0&&sprite.data[(32*64+32)*4+3]===255);
+console.log(count+" total regression tests");
