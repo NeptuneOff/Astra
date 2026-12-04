@@ -1,0 +1,35 @@
+# ASTRA — Orbital Laboratory
+
+Un sandbox astronomique 2D indépendant, inspiré par la liberté de manipulation d'Universe Sandbox. Direction artistique : terminal scientifique rétro, grille, étoiles pixelisées, trajectoires persistantes et HUD.
+
+## Démarrage
+
+Ouvrir `index.html` dans un navigateur moderne, avec `physics.js` dans le même dossier. Aucune dépendance, aucun serveur ni compte requis. Pour servir localement : `python -m http.server 8000`, puis http://localhost:8000.
+
+## Contrôles
+
+- Molette : zoom centré sur le pointeur. Glisser : déplacement de la caméra. Clic : sélectionner un corps.
+- Espace : pause. F : recadrer. Échap : annuler le placement.
+- Six scénarios : système solaire interne/complet, Terre-Lune, binaire, collision, vide.
+- Créer des corps avec masse/rayon personnalisés, en orbite locale, au repos ou avec vitesse manuelle (0,5 km/s par pixel glissé).
+- Suivre/supprimer un objet, afficher les rayons réels, régler la vitesse, sauvegarder/restaurer localement.
+
+## Physique
+
+Calcul direct N-corps O(N²), gravité newtonienne sans adoucissement artificiel, intégration kick-drift-kick (velocity Verlet), pas adapté aux temps dynamiques et au rapprochement. Unités internes : UA, masse solaire et jour ; affichage SI. Impacts détectés par recouvrement des rayons, fusion parfaitement inélastique conservant masse et quantité de mouvement linéaire ; rayon calculé par addition des volumes. Le bilan énergétique comptabilise la variation mécanique lors de la fusion (ce n'est pas un modèle thermique). L'inspecteur affiche les éléments orbitaux osculateurs à deux corps, pas des prédictions exactes en système N-corps.
+
+Vérification : `node test.js`. Les huit tests initiaux couvrent la période de la Lune (~27,285 j), l'énergie, la quantité de mouvement, la fusion et le budget de calcul. Sur un an simulé, le scénario solaire interne a montré un écart énergétique relatif d'environ 3,56e-6.
+
+## Limites v0.1.0
+
+- Modèle planaire et newtonien : pas de relativité, inclinaisons 3D, marées, rotation, thermodynamique ni évolution stellaire.
+- Éléments orbitaux approximatifs initialisés au périastre ; aucune éphéméride datée.
+- Fusion simplifiée, sans fragmentation, hydrodynamique ni transfert du moment angulaire orbital vers le spin ; certains impacts rasants rapides peuvent être manqués.
+- Pas adaptatif : l'intégrateur n'est pas strictement symplectique lorsque le pas varie. La précision dépend de la configuration.
+- 200 corps maximum via l'interface ; ralentissement explicite quand le budget de calcul est atteint.
+- Les rayons sont agrandis visuellement par défaut, sans effet sur la physique. Activer « Rayons à l'échelle » pour une représentation géométrique.
+- Sauvegarde locale ; pas de synchronisation cloud. Interface optimisée pour ordinateur.
+
+## Déploiement
+
+Hébergement statique compatible GitHub Pages : Settings → Pages → Deploy from a branch → main / (root). Aucun build nécessaire.
