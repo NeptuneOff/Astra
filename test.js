@@ -44,3 +44,29 @@ cam.follow(target);cam.update(.016,[]);check("Missing target unlocks camera",cam
 check("Invalid camera restore rejected",!cam.restore({x:0,y:0,s:0}));
 check("Valid camera restore",cam.restore({x:1,y:2,s:3})&&cam.s===3);
 console.log(count+" total regression tests");
+
+// Regression tests for v0.4–0.7.
+const M=require("./matter.js"),U=require("./sandbox.js"),I=require("./impacts.js"),A=require("./astro.js"),S=require("./surface.js");
+const P=require("./physics.js");let es=P.scenario("earth"),earth=es.bodies[0],moon=es.bodies[1];
+check("Earth pressure",Math.abs(M.pressure(earth)-101325)<3000);
+check("Earth density",Math.abs(M.density(earth)-5514)<20);
+check("Roche limit",M.roche(moon,earth)>2.5*earth.r);
+check("Rotation breakup",M.breakUp(earth)>1&&M.breakUp(earth)<2);
+check("Ring mass",Math.abs(M.ring(earth,20,2*earth.r,3*earth.r,1e-10).reduce((a,b)=>a+b.m,0)-1e-10)<1e-22);
+let fragSim=P.scenario("collision"),[fa,fb]=fragSim.bodies;fa.vx=.04;fb.vx=-.04;const fm=fa.m+fb.m;
+fragSim.onMerge=(a,b,n)=>{M.combine(a,b,n);return I.fragment(a,b,n,12,1)};fragSim.advance(.01,10000);
+check("Fragment system mass",Math.abs(fragSim.bodies.reduce((a,b)=>a+b.m,0)-fm)<1e-18);
+check("Fragment momentum",Math.hypot(fragSim.momentum().x,fragSim.momentum().y)<1e-18);
+check("Fragment creation",fragSim.bodies.length>2);
+check("Stellar solar temperature",Math.abs(A.starTrack(1,0).temp-5772)<10);
+check("Procedural count",A.generate("procedural",42,10).bodies.length===11);
+check("Galactic disk count",A.generate("galaxy",42,64).bodies.length===65);
+let surf=S.generate(42);surf.waterVolume=1.332e18;const radius=6371000,sea=S.seaLevel(surf,radius);
+check("Surface water volume",Math.abs(S.volume(surf,sea,radius)/surf.waterVolume-1)<1e-10);
+check("Surface area weights",Math.abs(S.weights.reduce((a,b)=>a+b,0)-1)<1e-12);
+check("Polar night",S.dailyFlux(1.5,-.4,1361)===0);
+S.evolve(surf,1361,.3,.61,10);check("Surface thermal finite",surf.temperature.every(Number.isFinite));
+earth.surface=surf;const data=U.snapshot(es,new Camera(),earth.id,0);
+check("Full save validates",U.validate(data).bodies[0].surface.height.length===1152);
+const hist=new U.History();hist.push(data);check("Undo full snapshot",hist.undo({...data,t:1}).t===0);
+console.log(count+" total regression tests");
