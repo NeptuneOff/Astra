@@ -2,8 +2,10 @@
 function createMatter(P){
 const {G,AU,MS,DAY,body}=P,SI=6.67430e-11,C=299792458;
 const materials={iron:7874,rock:3300,water:1000,gas:200};
+// Rounded sidereal periods, NASA NSSDCA planetary fact sheet (hours).
+const rotationHours={Mercure:1407.6,"Vénus":-5832.5,Terre:23.93447,Lune:655.7,Mars:24.6,Jupiter:9.9,Saturne:10.7,Uranus:-17.2,Neptune:16.1,Soleil:609.12};
 function normalize(q){const a={};let sum=0;for(const k of Object.keys(materials)){const v=Number(q[k]??0);if(!Number.isFinite(v)||v<0)throw Error("Composition invalide");a[k]=v;sum+=v}if(!sum)throw Error("Composition vide");for(const k of Object.keys(a))a[k]/=sum;return a}
-function init(b){if(b.matter)return b.matter;let q=b.m>.08?{gas:1}:b.m>2e-5?{gas:.87,rock:.08,water:.05}:b.name==="Terre"?{iron:.32,rock:.6798,water:.0002}:b.name==="Lune"?{iron:.02,rock:.98}:{iron:.25,rock:.75};let atm=b.name==="Terre"?5.148e18/MS:b.name==="Vénus"?4.8e20/MS:b.name==="Mars"?2.5e16/MS:0;return b.matter={composition:normalize(q),atmosphere:atm,spin:b.name==="Terre"?2*Math.PI/.99726968:b.name==="Lune"?2*Math.PI/27.3217:2*Math.PI,angle:0,age:0,type:b.m>.08?"star":"body",tidalQ:100,love:.3}}
+function init(b){if(b.matter)return b.matter;let q=b.m>.08?{gas:1}:b.m>2e-5?{gas:.87,rock:.08,water:.05}:b.name==="Terre"?{iron:.32,rock:.6798,water:.0002}:b.name==="Lune"?{iron:.02,rock:.98}:{iron:.25,rock:.75};let atm=b.name==="Terre"?5.148e18/MS:b.name==="Vénus"?4.8e20/MS:b.name==="Mars"?2.5e16/MS:0;return b.matter={composition:normalize(q),atmosphere:atm,spin:48*Math.PI/(rotationHours[b.name]||24),angle:0,age:b.name==="Soleil"?4.57e9:0,type:b.m>.08?"star":"body",tidalQ:100,love:.3}}
 function density(b){return b.m*MS/(4*Math.PI/3*(b.r*AU)**3)}
 function radiusFromComposition(b){const q=init(b).composition;let vol=0;for(const k of Object.keys(materials))vol+=q[k]*b.m*MS/materials[k];return Math.cbrt(vol*3/(4*Math.PI))/AU}
 function gravity(b){return SI*b.m*MS/(b.r*AU)**2}
