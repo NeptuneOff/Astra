@@ -17,3 +17,14 @@ check("Collision momentum",Math.abs(c.bodies[0].vx)<1e-15);
 check("Compute budget",scenario("inner").advance(1e6,2).remaining>0);
 check("Empty universe",scenario("empty").advance(1).advanced===1);
 console.log(count+" tests passed; solar relative energy error: "+Math.abs((s.energy()-en)/en));
+
+const T=require("./climate.js");
+const star={name:"Soleil",m:1,r:.00465,x:0,y:0},planet={name:"Terre",m:3e-6,r:4.26e-5,x:1,y:0};
+const flux=T.flux(planet,[star,planet]),cl=T.init(planet),eq=T.equilibrium(cl,flux);
+check("Earth irradiance",Math.abs(flux-1361)<2);
+check("Earth equilibrium calibrated greenhouse",Math.abs(eq-288)<2);
+check("Radiative cooling",T.evolve({...cl,temp:500},flux,86400)<500);
+check("Radiative heating",T.evolve({...cl,temp:100},flux,86400)>100);
+check("Thermal large step stability",Math.abs(T.evolve({...cl,temp:100},flux,1e15)-eq)<.001);
+check("Solar Schwarzschild radius",Math.abs(T.schwarzschild(1)-2953)<10);
+console.log(count+" total tests passed");
