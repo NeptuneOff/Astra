@@ -119,3 +119,33 @@ const gw=Diag.radiationGW(bh1,bh2);check("GW circular power",gw.power>0&&gw.merg
 const beforeGW=Math.hypot(bh2.vx-bh1.vx,bh2.vy-bh1.vy);check("GW inspiral kick",Diag.gwKick(bh1,bh2,1)>0&&Math.hypot(bh2.vx-bh1.vx,bh2.vy-bh1.vy)<beforeGW);
 check("HR stellar data",Diag.starPoints([ss,obs]).some(s=>s.name==="Soleil"));
 console.log(count+" total regression tests");
+
+const Mat=require("./materials.js"),Particle=require("./particles.js"),Eph=require("./ephemeris.js"),Hyd=require("./hydro.js");
+const sa=P.body("a",1e-20,1,-1e-4,0,.001,0,"#ffffff"),sb2=P.body("b",1e-20,1,1e-4,0,-.001,0,"#ffffff"),sweep=new P.Engine([sa,sb2]);sweep.step(.2);
+check("Swept collision prevents tunnelling",sweep.bodies.length===1&&Math.abs(sweep.t-.2)<1e-12&&sweep.events[0].t<.11);
+const ba=P.body("a",1e-10,1,0,0,.001,0,"#ffffff"),bb2=P.body("b",1e-10,1,2*1000/P.AU,0,-.001,0,"#ffffff");
+check("Oblique rebound dissipates energy",Mat.bounce(ba,bb2,.5)>0&&ba.vx<0&&bb2.vx>0);
+check("Restitution coefficient",Math.abs(bb2.vx-ba.vx-.001)<1e-14);
+const melt=Mat.state("water",Mat.data.water.cp*Mat.data.water.melt+Mat.data.water.Lf/2);
+check("Latent heat plateau",melt.temperature===273.15&&Math.abs(melt.liquid-.5)<1e-10);
+const me=P.scenario("earth").bodies[0];check("Pressure compression reduces radius",Mat.compressedRadius(me)<M.radiusFromComposition(me));
+check("Positive radiogenic heating",Mat.radiogenic(me)>0);
+const tracer=new Particle.Tracers(),traceHost=P.body("s",1,695700,0,0,0,0,"#ffcc00");
+check("5000 restricted particles",tracer.ring(traceHost,5000,1,2,42)===5000);
+const rtrace=Math.hypot(tracer.x[0],tracer.y[0]);for(let i=0;i<100;i++){tracer.kick([traceHost],.5);tracer.drift([traceHost],1);tracer.kick([traceHost],.5)}
+check("Tracer circular orbit stability",Math.abs(Math.hypot(tracer.x[0],tracer.y[0])-rtrace)/rtrace<.0002);
+const tr2=new Particle.Tracers();tr2.restore(tracer.snapshot());check("Tracer round trip",tr2.alive===5000&&tr2.x[0]===tracer.x[0]);
+const epText="Center body name: Solar System Barycenter (0)\nOutput units : AU-D\nReference frame : Ecliptic of J2000.0\n$$SOE\n2451545.0, A.D. 2000-Jan-01 12:00:00.0000,1,2,3,4,5,6,\n$$EOE";
+const ep=Eph.create([{code:"399",row:Eph.parse(epText)[0]}]);check("Horizons projection preserves planar vectors",ep.sim.bodies[0].x===1&&ep.sim.bodies[0].vy===5&&ep.sim.bodies[0].ephemeris.z===3);
+check("Einstein ring symmetry",Diag.lensImages(1,100,200,0).ring);
+check("Lens images bracket source",Diag.lensImages(1,100,200,1e-8).plus>0&&Diag.lensImages(1,100,200,1e-8).minus<0);
+const hs=new Hyd.Hydro({count:100,speed:1.6}),hEnergy=hs.energy(),hMom=hs.momentum();for(let i=0;i<200;i++)hs.step();const hAfter=hs.momentum();
+check("SPH momentum conservation",Math.hypot(hAfter.x-hMom.x,hAfter.y-hMom.y)<1e-12);
+check("SPH mass conservation",Math.abs(hAfter.m-1)<1e-12);
+check("SPH finite positive internal energy",hs.p.every(x=>Number.isFinite(x.u)&&x.u>0&&Number.isFinite(x.x)));
+check("SPH test energy error below 5 percent",Math.abs((hs.energy()-hEnergy)/hEnergy)<.05);
+const dsurf=S.generate(1,288,0);S.evolveDiurnal(dsurf,{flux:1361,albedo:.3,emissivity:1,days:1,phase:0,subsolar:0,rotation:0,capacity:1e6});
+check("Local day and night insolation",S.insolation(0,0,0,0,1361)===1361&&S.insolation(0,Math.PI,0,0,1361)===0);
+check("Diurnal thermal contrast",dsurf.temperature[12*S.W]>dsurf.temperature[12*S.W+24]);
+let tsave=U.snapshot(new P.Engine([traceHost]),new Camera(),traceHost.id,0);tsave.tracers=tr2.snapshot();check("Validated tracer universe",U.validate(tsave).tracers.length===5000);
+console.log(count+" total regression tests");
