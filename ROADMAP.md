@@ -51,3 +51,29 @@ Objectif : reproduire les capacités fonctionnelles documentées, sans copier le
 | Contenu et UX | 8 scénarios, génération procédurale, raccourcis, tactile de base | Scénarios historiques, didacticiels, graphes, audio, réglages, localisation, partage et accessibilité complète |
 
 Les entrées ci-dessus remplacent les statuts historiques du premier tableau. Aucun pourcentage global n'est attribué : une approximation ou une estimation ne vaut pas une implémentation complète. Le critère de sortie de chaque chantier est la fonctionnalité interactive, un modèle documenté, des tests numériques et une vérification navigateur.
+
+## Référentiel v0.12.0 (remplace les états précédents)
+
+| Chantier | Disponible dans le jeu | Écart réel |
+|---|---|---|
+| Navigation et manipulation | Suivi, focus, caméra, zoom, sélection multiple, actions groupées, contexte, raccourcis, tactile | Caméra cinématique enregistrable et référentiel rotatif complet |
+| Temps et univers | Vitesse multi-échelle, snapshots, undo/redo, bibliothèque, import/export, autosave, paramètres persistants | Relecture continue déterministe, partage serveur/cloud, miniatures |
+| Mécanique orbitale | N-corps, osculatrices, prédiction indépendante, forces, Lagrange, rapports de périodes, champ, mesure, traces relatives | Éphémérides exactes, prédiction incluant tous les effets, optimisation milliers de corps |
+| Relativité | Correction 1PN faible pour masse test, estimation quadrupolaire et dissipation circulaire | Dynamique relativiste complète, coalescence compacte, métrique Kerr |
+| Composition | Fer/roche/eau/gaz, rayon et couches à densités fixes, pression, gaz molaires, état eau indicatif | EOS, compression, phase multi-matériaux, chimie, radioactivité, structure stellaire |
+| Impacts | Fusion, fragmentation heuristique, chauffe, cratères stylisés, effets visuels | Hydrodynamique, chocs, vaporisation, collisions obliques calibrées, érosion atmosphérique |
+| Climat | Rayonnement, albédo, inertie, IR effectif, saisons, occultations, eau/vapeur et chaleur latente | Atmosphère radiative spectrale, cycle jour/nuit résolu, climat couplé local, validations climatologiques |
+| Atmosphère | Composition molaire, pression, profil exponentiel, traînée, échappement approché | Atmosphère multicouches, ionisation, vent solaire, ablation physique |
+| Surfaces | Relief procédural, eau, glace estimée, cartographie, météo paramétrée (vent, humidité, pluie, nuages) | Navier–Stokes, circulation océanique, glaciers/érosion/volcanisme, géographie réelle |
+| Marées et rotation | Rotation, couple simplifié, chaleur, Roche/Hill, rupture, aplatissement estimé | Déformation intégrée au potentiel, marées viscoélastiques, précession hors-plan |
+| Étoiles | Presets, durée de vie, seuils, âge, résidus, supernovas, éjecta, HR | Fusion nucléaire, modèles évolution détaillés, vents calibrés, éruptions, magnétosphère |
+| Compacts | Trou noir, horizon, capture, Hawking idéalisé, GW, pulsars/magnétars avec faisceaux visuels | Accrétion réaliste, jets, lentilles interactives (formule faible disponible en module), fusion relativiste |
+| Petits objets | Astéroïdes, anneaux, comètes avec sublimation et traînée visuelle, traînée atmosphérique | Poussières/nébuleuses, modèles d'ablation et fragmentation des météores, particules nombreuses |
+| Galaxies | Disques qualitatifs, populations macro-particules, collision illustrative | Halo de matière noire calibré, galaxies et dynamique à grande échelle validées |
+| Contenu | 17 scénarios, dont système solaire, Terre-Lune, Alpha Centauri, TRAPPIST, impacts, disques | Reconstruction historique par éphémérides, contenu exhaustif de l'original |
+| Outils/UX | Cartes, graphes, CSV, HR, thèmes, réglages, tutoriel, photo, plein écran, ambiance originale | Traduction exhaustive, accessibilité avancée, textures et effets graphiques plus aboutis |
+| Validation | 74 tests de régression et suite Chromium desktop/mobile en CI | Validation scientifique par domaine, tests de charge, validation visuelle étendue |
+
+### Règle de clôture
+
+Aucun modèle n'est considéré comme physiquement équivalent à Universe Sandbox simplement parce qu'il est jouable ou doté d'un preset. Une fonctionnalité est complète lorsque ses interactions, son modèle, sa stabilité et sa validation sont documentés. Les options expérimentales restent désactivées par défaut. Les fonctionnalités 3D hors-plan ne sont pas promises comme reproductibles à l'identique.
