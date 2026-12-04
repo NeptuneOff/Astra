@@ -69,3 +69,24 @@ Depuis v0.3 :
 - Cartes de surface 48×24 : relief procédural, eau, glace estimée, pinceau relief/chaleur, inclinaison, bilan radiatif journalier. Les cartes ne sont pas géographiques et ne modélisent pas les vents, la circulation océanique ni les transitions de phase énergétiques.
 
 Lancer via GitHub Pages ou ouvrir index.html après avoir cloné tout le dépôt. `node test.js` exécute 40 tests de régression. Deux contrôles statiques du DOM et 21 interactions ont été vérifiés avec un DOM simulé ; pas de test visuel dans un navigateur réel. Voir ROADMAP.md pour les écarts de parité restants.
+
+## v0.12.0 — Laboratoire étendu et modèles expérimentaux
+
+Jouer : https://neptuneoff.github.io/Astra/ . Aucun build nécessaire. Tous les modules JavaScript doivent être présents.
+
+- **UX** : sélection multiple par Maj+clic, déplacement/vitesse groupés, menus contextuels, thèmes, immersion, capture PNG, plein écran, ambiance synthétique originale, raccourcis personnalisés, tutoriel et navigation tactile. Bibliothèque locale (20 univers, dans la limite du quota navigateur), autosave facultatif, retour temporel par instantanés bornés en mémoire.
+- **Laboratoire** : prédiction N-corps newtonienne indépendante (budget limité, sans effets expérimentaux), points de Lagrange du problème circulaire restreint, mesures, trajectoires relatives, zone habitable indicative, cartes de champ, rapports de périodes, diagramme H–R et séries temporelles CSV.
+- **Objets et scénarios** : comètes, naines brunes/blanches, étoiles à neutrons, pulsars, magnétars et trous noirs (presets simplifiés). 17 scénarios, dont TRAPPIST-1 et Alpha Centauri approchés, impacts illustratifs de Théia et Chicxulub, disque protoplanétaire, disque képlérien et interaction galactique qualitative. Les deux populations galactiques représentent des macro-particules, pas des étoiles individuelles ; aucun halo de matière noire calibré.
+- **Matière/climat** : composition atmosphérique molaire, hauteur d'échelle isotherme, densité, structure interne à densités fixes, état de l'eau indicatif, éclipses approximées par recouvrement angulaire. Cycle eau/vapeur global avec chaleur latente et cartes météo paramétrées. L'indice d'habitabilité est un score ludique heuristique, pas une prédiction biologique.
+- **Dynamique optionnelle** : marées à couple simplifié avec échange de moment angulaire, traînée dans une atmosphère exponentielle, pression radiative, correction 1PN dans le régime faible pour un corps léger, sublimation limitée, échappement atmosphérique approximatif. Rupture expérimentale à la limite de Roche/rotation. Cratères stylisés pour les petits impacts sur une carte existante.
+- **Astrophysique** : évolution stellaire analytique par seuils, changement d'âge, éjection de macro-particules et résidus, supernovas déclenchables. Évaporation Hawking idéalisée (trou noir isolé non chargé, non rotatif), estimation quadrupolaire de puissance et perte orbitale facultative pour binaires de trous noirs quasi circulaires. Aucun calcul de la métrique complète ou du régime de fusion forte.
+
+Les effets avancés sont désactivés par défaut et sauvegardés avec l'univers. Les changements non newtoniens sont comptabilisés dans le bilan mécanique ; ce bilan ne garantit pas la conservation de l'énergie totale avec toutes les approximations. La limite de 200 corps est volontaire : calcul direct O(N²), pas de moteur GPU ni de simulation de milliers d'objets.
+
+### Vérification
+
+`node test.js` : 74 tests de régression. `npm install --no-save playwright && npx playwright install chromium && node browser-test.cjs` : tests Chromium desktop/mobile. GitHub Actions exécute les deux suites à chaque push et fournit des captures. Les tests de navigateur sont des smoke tests fonctionnels, pas une garantie de fidélité visuelle ni de validation scientifique générale.
+
+### Parité fonctionnelle
+
+Voir ROADMAP.md. Astra ne revendique pas une parité complète avec Universe Sandbox, ni des modèles hydrodynamiques, atmosphériques, stellaires ou relativistes de recherche. Les scénarios historiques sont des approximations/illustrations. Les éléments strictement hors-plan n'ont pas d'équivalent exact.
