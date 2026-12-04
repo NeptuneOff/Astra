@@ -90,3 +90,27 @@ Les effets avancés sont désactivés par défaut et sauvegardés avec l'univers
 ### Parité fonctionnelle
 
 Voir ROADMAP.md. Astra ne revendique pas une parité complète avec Universe Sandbox, ni des modèles hydrodynamiques, atmosphériques, stellaires ou relativistes de recherche. Les scénarios historiques sont des approximations/illustrations. Les éléments strictement hors-plan n'ont pas d'équivalent exact.
+
+## v0.20.0 — Laboratoires physiques, simulation à grande échelle et éphémérides
+
+### Nouveaux systèmes
+
+- **Collisions** : détection continue sur le segment de dérive Verlet, rebonds rasants optionnels, enthalpie avec chaleurs latentes, compression approximative des corps rocheux, chauffage radiogénique. La détection continue reste une approximation du mouvement accéléré sur chaque sous-pas ; les seuils de rebond/fragmentation sont heuristiques.
+- **Hydrodynamique** : laboratoire SPH 2D indépendant (40 à 240 particules), densité surfacique, pression de gaz effectif, viscosité artificielle, autogravité adoucie, transfert de travail thermique et bilan d'énergie. Ce laboratoire ne remplace pas encore le modèle des impacts du monde principal.
+- **Relativité** : laboratoire de géodésiques équatoriales Schwarzschild, photons et particules tests massives, horizon, sphère des photons, ISCO, disque mince thermique indicatif. Lentille ponctuelle mince en champ faible interactive. Pas de métrique Kerr ni de relativité générale N-corps.
+- **Grande échelle** : jusqu'à 5 000 traceurs sans masse dans l'univers principal ; laboratoire distinct de 100 à 5 000 macro-particules massives avec arbre Barnes–Hut, halo NFW analytique et Worker. Mode WebGPU expérimental direct float32 sans halo, repli CPU si indisponible. Le monde principal conserve la limite de 200 corps massifs interactifs et le calcul direct double précision.
+- **Atmosphères et étoiles** : profil hydrostatique à trois couches, traînée, ablation énergétique, échappement XUV paramétré, vents stellaires approchés, bilan de masse-énergie de fusion (pas un réseau de réactions), freinage dipolaire, éruption isotrope, réservoir d'accrétion radiative limité par Eddington. Les pertes de matière représentent un système ouvert ; la matière perdue n'est pas résolue spatialement.
+- **Surfaces** : cycle jour/nuit avec bilan radiatif local implicite, eau liquide/glace/vapeur, courants paramétrés, érosion/dépôt conservant la moyenne surfacique, pinceau volcanique stylisé et import de cartes de hauteur. L'image importée est rééchantillonnée en 48×24 cellules ; ce n'est pas un modèle géologique ou climatique de recherche.
+- **Jouabilité** : référentiel caméra orbital tournant, prédiction dans un Worker annulable, liens de partage sans compte (petits univers), textures pixel-art originales éclairées par les étoiles, sauvegarde des effets et traceurs.
+- **Éphémérides** : scénario J2000, JD 2451545.0 (1er janvier 2000, 12 h TDB), vecteurs réels du Soleil, des huit planètes et de la Lune issus du service NASA/JPL Horizons. Le fichier `ephemeris-j2000.json` est le jeu de données source ; `ephemeris-j2000.js` est sa copie pour le navigateur. Les composantes Z/VZ sont conservées en métadonnées mais exclues de la dynamique. Génération reproductible : `node tools/fetch-ephemeris.cjs 2451545 ephemeris-j2000.json`. Le jeu ne prétend pas prédire les éphémérides réelles après l'instant initial.
+
+### Sources publiques des paramètres
+
+- NASA/JPL Horizons API : https://ssd-api.jpl.nasa.gov/doc/horizons.html
+- NASA NSSDCA Planetary Fact Sheet (périodes de rotation arrondies) : https://nssdc.gsfc.nasa.gov/planetary/factsheet/
+
+### Validation
+
+`node test.js` : 116 assertions de régression. GitHub Actions exécute aussi les tests Chromium desktop/mobile, y compris les Workers, les laboratoires, les liens de partage et l'utilisation WebGPU lorsqu'un adaptateur est disponible. La validation WebGPU est explicitement ignorée sans adaptateur.
+
+Le périmètre est celui d'un sandbox 2D jouable avec des modèles de niveaux différents. L'équivalence scientifique et fonctionnelle exhaustive avec Universe Sandbox reste non démontrée. Les modèles expérimentaux sont activables indépendamment ; les laboratoires isolés ne prétendent pas constituer un moteur physique unifié.
