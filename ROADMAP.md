@@ -77,3 +77,21 @@ Les entrées ci-dessus remplacent les statuts historiques du premier tableau. Au
 ### Règle de clôture
 
 Aucun modèle n'est considéré comme physiquement équivalent à Universe Sandbox simplement parce qu'il est jouable ou doté d'un preset. Une fonctionnalité est complète lorsque ses interactions, son modèle, sa stabilité et sa validation sont documentés. Les options expérimentales restent désactivées par défaut. Les fonctionnalités 3D hors-plan ne sont pas promises comme reproductibles à l'identique.
+
+## Référentiel v0.20.0 — bilan de couverture
+
+| Domaine | Nouvelles capacités disponibles | Limites restantes |
+|---|---|---|
+| Navigation | Référentiel orbital tournant, zoom ancré, suivi, manipulation et Workers | Rejeu cinématique enregistré, interface entièrement internationalisée |
+| Univers | Liens de partage, bibliothèque, import/export, snapshots | Comptes, cloud, atelier communautaire, replay continu déterministe |
+| Éphémérides | J2000 réel (10 objets), import Horizons et commande d'acquisition datée | Dynamique hors-plan, éphémérides historiques intégrées au-delà de l'époque initiale |
+| Matériaux | Phases par enthalpie, compression rocheuse, chaleur radiogénique | EOS multi-matériaux sous haute pression, chimie et transfert thermique couplé |
+| Impacts | Contacts balayés, rebond rasants, laboratoire SPH 2D indépendant | Couplage hydrodynamique des astres du monde principal, chocs et fragmentation calibrés |
+| Atmosphère | Profil à trois couches, traînée, ablation, échappement XUV | Atmosphère spectrale, ionisation, vent solaire MHD, profils réalistes individualisés |
+| Surface/climat | Jour/nuit, inventaire glace/eau/vapeur, courants paramétrés, relief importé, érosion, volcanisme stylisé | Circulation 3D ou hydrodynamique résolue, géologie réelle, données topographiques fournies pour chaque planète |
+| Étoiles | Vents, bilan masse-énergie, freinage pulsars, éruptions, seuils et résidus | Réseaux nucléaires, modèles stellaires détaillés, MHD et évolution couplée |
+| Compacts | Géodésiques Schwarzschild dans un laboratoire, lentille mince, température du disque, réservoir d'accrétion, Hawking/GW approchés | Kerr, champ fort N-corps, fusion et jets relativistes auto-cohérents |
+| Performances | 5 000 traceurs sans masse, 5 000 macro-particules massives dans un laboratoire Barnes–Hut, GPU optionnel direct f32 | Passage à l'échelle de tous les modèles et collisions dans le même univers, précision/compatibilité GPU sur matériel varié |
+| Visuel | Textures pixel-art de surfaces, éclairage, effets, thèmes, photo | Finition graphique exhaustive, localisation complète et accessibilité avancée |
+
+**Critère de clôture inchangé :** un modèle indépendant ou heuristique ne constitue pas une parité complète. Le moteur principal, les laboratoires et les données de référence sont distingués. Pour la dimension strictement 2D, inclinaisons/nœuds et mouvements hors-plan n'ont pas d'équivalent physique exact.
