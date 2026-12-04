@@ -33,3 +33,7 @@ Vérification : `node test.js`. Les huit tests initiaux couvrent la période de 
 ## Déploiement
 
 Hébergement statique compatible GitHub Pages : Settings → Pages → Deploy from a branch → main / (root). Aucun build nécessaire.
+
+## v0.2.0 — Climat radiatif et édition
+
+Placer `climate.js` dans le même dossier que les autres fichiers. L'inspecteur permet de modifier masse, rayon, température, albédo, émissivité IR effective, luminosité et capacité thermique surfacique, et de dupliquer un astre. La température moyenne est calculée par bilan énergétique global, avec intégration implicite et flux des sources lumineuses. L'émissivité effective est un paramètre calibré (pas une atmosphère simulée). La température des étoiles lumineuses est fixée par l'utilisateur ; leur évolution et le chauffage par impact ne sont pas encore modélisés. Le flux est évalué en fin de trame, donc les variations rapides entre deux trames peuvent être sous-échantillonnées. Six tests thermiques supplémentaires portent le total à 14. Voir [ROADMAP.md](ROADMAP.md) pour le référentiel Universe Sandbox 36.4.
