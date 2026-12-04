@@ -8,10 +8,10 @@ Objectif : reproduire les capacités fonctionnelles documentées, sans copier le
 | Domaine | Adaptation Astra | Statut |
 |---|---|---|
 | Gravité N-corps, temps, trajectoires | Gravité 1/r² en plan, unités astronomiques et SI | Base existante |
-| Création, modification, duplication, suppression | Inspecteur complet, presets, génération procédurale | Partiel |
+| Création, modification, duplication, suppression | Inspecteur complet, presets, génération procédurale | Édition masse/rayon/climat et duplication ajoutées ; procédural à faire |
 | Collisions, fragmentation, cratères | Impacts planaires, débris massifs, cartes de surface et bilan énergétique | Fusion seule |
 | Matériaux et phases | Fractions massiques, modèles de fusion/vaporisation, couches | À faire |
-| Température et climat | Bilan radiatif global, puis cartes latitude-longitude, atmosphère et circulation paramétrée | À faire |
+| Température et climat | Bilan radiatif global, puis cartes latitude-longitude, atmosphère et circulation paramétrée | Bilan global v0.2 ; cartes à faire |
 | Relief et océans | Carte 2D de surface et redistribution de l'eau sur une sphère | À faire |
 | Marées, rotation, aplatissement, J2 | Spin scalaire normal au plan, modèle de couple et potentiel équatorial ; obliquité climatique indépendante | À faire |
 | Limite de Roche, anneaux, comètes, météores | Particules coplanaires, traînée, sublimation et fragmentation | À faire |
