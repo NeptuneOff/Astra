@@ -37,3 +37,21 @@ Hébergement statique compatible GitHub Pages : Settings → Pages → Deploy fr
 ## v0.2.0 — Climat radiatif et édition
 
 Placer `climate.js` dans le même dossier que les autres fichiers. L'inspecteur permet de modifier masse, rayon, température, albédo, émissivité IR effective, luminosité et capacité thermique surfacique, et de dupliquer un astre. La température moyenne est calculée par bilan énergétique global, avec intégration implicite et flux des sources lumineuses. L'émissivité effective est un paramètre calibré (pas une atmosphère simulée). La température des étoiles lumineuses est fixée par l'utilisateur ; leur évolution et le chauffage par impact ne sont pas encore modélisés. Le flux est évalué en fin de trame, donc les variations rapides entre deux trames peuvent être sous-échantillonnées. Six tests thermiques supplémentaires portent le total à 14. Voir [ROADMAP.md](ROADMAP.md) pour le référentiel Universe Sandbox 36.4.
+
+## v0.3.0 — Jouabilité et caméra
+
+Ajouter `camera.js` au dossier local. Navigation prioritaire : caméra fluide avec zoom ancré sous le pointeur en mode libre, zoom centré sur l'astre suivi, cadrage géométrique de tous les corps, et suivi stable des déplacements rapides. Sélection et verrouillage sont indépendants ; glisser libère le suivi, zoomer le conserve. Les commandes de temps et de caméra restent accessibles sans panneaux. Sur petit écran, les panneaux sont escamotables, et le geste de pincement est pris en charge.
+
+| Commande | Effet |
+|---|---|
+| Clic / double-clic | Sélection / focus et suivi |
+| F / T | Focus rapproché / suivi ou libération |
+| Home | Vue globale |
+| Page Up / Page Down | Astre précédent / suivant |
+| Flèches / glisser | Déplacement libre |
+| Molette / + / - | Zoom |
+| Espace / [ / ] | Pause / vitesse |
+| L / I | Panneaux outils / objets |
+| Échap | Annuler le placement et libérer la caméra |
+
+Recherche d'astres, aperçu de placement, survol, inspecteur repliable. L'édition ne remplace que les champs modifiés, évitant d'écraser une température évolutive par une valeur ancienne. 9 tests caméra supplémentaires (23 tests numériques cumulés) et 11 vérifications d'intégration avec DOM simulé ; aucun test visuel réel dans un navigateur à ce stade.
