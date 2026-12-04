@@ -180,3 +180,8 @@ let pixels=new Uint8ClampedArray(48*24*4);pixels.fill(255);Geo.importRelief(geob
 const packed=GPU.pack(bigGal.p);check("WebGPU buffer packing",packed.state.length===20000&&packed.mass.length===5000&&packed.groups.length===5000);
 const sprite=Visual.shade(geob,0,0,null);check("Pixel sprite alpha and size",sprite.data.length===64*64*4&&sprite.data[3]===0&&sprite.data[(32*64+32)*4+3]===255);
 console.log(count+" total regression tests");
+
+const j2000=require("./ephemeris-j2000.json"),jSys=Eph.create(j2000.entries),jEarth=jSys.sim.bodies.find(b=>b.name==="Terre"),jMoon=jSys.sim.bodies.find(b=>b.name==="Lune");
+check("Bundled JPL epoch and ten bodies",j2000.jd===2451545&&jSys.sim.bodies.length===10);
+check("JPL Earth-Moon projected distance",Math.hypot(jEarth.x-jMoon.x,jEarth.y-jMoon.y)*P.AU/1000>350000&&Math.hypot(jEarth.x-jMoon.x,jEarth.y-jMoon.y)*P.AU/1000<420000);
+console.log(count+" total regression tests");
