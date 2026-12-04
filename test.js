@@ -149,3 +149,17 @@ check("Local day and night insolation",S.insolation(0,0,0,0,1361)===1361&&S.inso
 check("Diurnal thermal contrast",dsurf.temperature[12*S.W]>dsurf.temperature[12*S.W+24]);
 let tsave=U.snapshot(new P.Engine([traceHost]),new Camera(),traceHost.id,0);tsave.tracers=tr2.snapshot();check("Validated tracer universe",U.validate(tsave).tracers.length===5000);
 console.log(count+" total regression tests");
+
+const Gal=require("./galaxy.js"),Rel=require("./relativity.js");
+let gt=new Gal.Galaxy({count:600,halo:0,seed:42}),gr=Gal.tree(gt.p),ge=0;for(let i=0;i<60;i++){let a=Gal.acceleration(gt.p,gr,i,.5),b=Gal.exact(gt.p,i);ge+=Math.hypot(a.x-b.x,a.y-b.y)/Math.max(.05,Math.hypot(b.x,b.y))}
+check("Barnes-Hut sampled force error below 2 percent",ge/60<.02);
+check("NFW halo truncated mass",Math.abs(Gal.nfwMass(10,5)-5)<1e-12);
+let bigGal=new Gal.Galaxy({count:5000,halo:2});bigGal.step();check("5000 massive galaxy particles evolve",bigGal.p.length===5000&&bigGal.p.every(b=>Number.isFinite(b.x)&&Number.isFinite(b.vx)));
+let geo=new Rel.Geodesic({r:10,L:Rel.circularL(10),vr:0});for(let i=0;i<10000;i++)geo.step();
+check("Schwarzschild stable circular orbit",Math.abs(geo.r-10)<1e-8&&Math.abs(geo.invariant()-geo.E**2)<1e-10);
+let photoGeo=new Rel.Geodesic({r:3,L:Rel.circularL(3,true),vr:0,photon:true});for(let i=0;i<100;i++)photoGeo.step(.01);check("Schwarzschild photon sphere",Math.abs(photoGeo.r-3)<1e-8);
+let falling=new Rel.Geodesic({r:10,L:0,vr:-.1});for(let i=0;i<5000&&!falling.captured;i++)falling.step();check("Schwarzschild radial capture",falling.captured);
+check("Thin disk inner boundary",Rel.diskTemperature(10,1e-8,6)===0&&Rel.diskTemperature(10,1e-8,8)>0);
+let rotCam=new Camera();rotCam.orient(1.2);let rw=rotCam.world(20,40,800,600),rs=rotCam.screen(rw.x,rw.y,800,600);check("Rotated camera inverse transform",Math.hypot(rs[0]-20,rs[1]-40)<1e-9);
+rotCam.zoom(10,20,40,800,600);for(let i=0;i<60;i++)rotCam.update(.016,[]);let rw2=rotCam.world(20,40,800,600);check("Rotating camera zoom anchor",Math.hypot(rw.x-rw2.x,rw.y-rw2.y)<1e-10);
+console.log(count+" total regression tests");
