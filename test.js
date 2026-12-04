@@ -108,3 +108,14 @@ const timeTest=new Lab.Timeline(2);timeTest.record({t:1},0);timeTest.record({t:2
 const storage={v:null,getItem(){return this.v},setItem(k,v){this.v=v}};let library=new Lab.Library(storage);library.save("univers",{t:1});check("Library persistence",library.get("univers").t===1&&library.remove("univers").length===0);
 check("Validated advanced snapshot",U.validate(U.snapshot(new P.Engine([earth2]),new Camera(),earth2.id,0)).bodies[0].surface.humidity.length===1152);
 console.log(count+" total regression tests");
+
+const Diag=require("./diagnostics.js");
+check("Orbital resonance detection",Diag.resonance(2,3).p===3&&Diag.resonance(2,3).q===2);
+let grav=Diag.field([ss],0,0);check("Gravity field",Math.abs(grav.x-P.G)<1e-14&&grav.y===0);
+check("Weak-field deflection",Diag.lens(1,10,20,1).deflection>0);
+check("Rotation flattening estimate",Diag.flattening(te)>0&&Diag.flattening(te)<=.4);
+const bh1=P.body("BH A",30,88.59,-.001,0,0,0,"#000000"),bh2=P.body("BH B",30,88.59,.001,0,0,0,"#000000"),v=Math.sqrt(P.G*60/.002)/2;bh1.vy=-v;bh2.vy=v;
+const gw=Diag.radiationGW(bh1,bh2);check("GW circular power",gw.power>0&&gw.mergerDays>0);
+const beforeGW=Math.hypot(bh2.vx-bh1.vx,bh2.vy-bh1.vy);check("GW inspiral kick",Diag.gwKick(bh1,bh2,1)>0&&Math.hypot(bh2.vx-bh1.vx,bh2.vy-bh1.vy)<beforeGW);
+check("HR stellar data",Diag.starPoints([ss,obs]).some(s=>s.name==="Soleil"));
+console.log(count+" total regression tests");
