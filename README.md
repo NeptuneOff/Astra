@@ -55,3 +55,17 @@ Ajouter `camera.js` au dossier local. Navigation prioritaire : caméra fluide av
 | Échap | Annuler le placement et libérer la caméra |
 
 Recherche d'astres, aperçu de placement, survol, inspecteur repliable. L'édition ne remplace que les champs modifiés, évitant d'écraser une température évolutive par une valeur ancienne. 9 tests caméra supplémentaires (23 tests numériques cumulés) et 11 vérifications d'intégration avec DOM simulé ; aucun test visuel réel dans un navigateur à ce stade.
+
+## v0.7.0 — Sandbox, matière, impacts et surfaces
+
+Depuis v0.3 :
+- M/V : déplacement ou édition du vecteur vitesse sur la vue, en pause ; édition numérique du nom, des coordonnées et de la vitesse ; circularisation relative au corps dominant. Ctrl+Z/Y : annuler/rétablir jusqu'à 40 actions (restaure l'instantané complet, pas un rembobinage continu).
+- Orbites osculatrices (approximation à deux corps), vecteurs directionnels vitesse/accélération, import/export JSON et sauvegarde avec validation.
+- Composition globale fer/roche/eau/gaz, pression hydrostatique, rayon selon densités constantes, rotation, estimations Roche/Hill et chauffage tidal. Les marées ne modifient pas encore les orbites.
+- Anneaux particulaires, conversion en trou noir avec rayon de Schwarzschild et capture par contact. Gravité externe newtonienne, sans lentille ni relativité.
+- Fragmentation expérimentale activable : débris symétriques, conservation masse/impulsion, seuil heuristique d'énergie spécifique, pas de SPH ni de cratères. Chauffage d'impact simplifié ; pas de bilan thermodynamique complet.
+- Systèmes procéduraux reproductibles par graine (hors identifiants) et disque képlérien autour d'un objet central (pas une galaxie réaliste complète).
+- Aperçu analytique d'évolution stellaire, chauffage laser instantané, estimations de pression radiative et sublimation (pas encore appliquées aux trajectoires ou à la masse).
+- Cartes de surface 48×24 : relief procédural, eau, glace estimée, pinceau relief/chaleur, inclinaison, bilan radiatif journalier. Les cartes ne sont pas géographiques et ne modélisent pas les vents, la circulation océanique ni les transitions de phase énergétiques.
+
+Lancer via GitHub Pages ou ouvrir index.html après avoir cloné tout le dépôt. `node test.js` exécute 40 tests de régression. Deux contrôles statiques du DOM et 21 interactions ont été vérifiés avec un DOM simulé ; pas de test visuel dans un navigateur réel. Voir ROADMAP.md pour les écarts de parité restants.
