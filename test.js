@@ -28,3 +28,19 @@ check("Radiative heating",T.evolve({...cl,temp:100},flux,86400)>100);
 check("Thermal large step stability",Math.abs(T.evolve({...cl,temp:100},flux,1e15)-eq)<.001);
 check("Solar Schwarzschild radius",Math.abs(T.schwarzschild(1)-2953)<10);
 console.log(count+" total tests passed");
+
+// Camera regression tests, independent of rendering.
+const Camera=require("./camera.js"),cam=new Camera(),target={id:"p",x:2,y:3,r:.01};
+cam.fit([target,{id:"s",x:-2,y:-1,r:.01}],800,600,true);
+check("Camera geometric fit",cam.x===0&&Math.abs(cam.y-1)<1e-12);
+let pos=cam.world(130,250,800,600);cam.zoom(10,130,250,800,600);for(let i=0;i<60;i++)cam.update(1/60,[]);let end=cam.world(130,250,800,600);
+check("Cursor anchored zoom",Math.hypot(pos.x-end.x,pos.y-end.y)<1e-10);
+cam.follow(target,true,800,600);for(let i=0;i<120;i++)cam.update(1/60,[target]);
+check("Focus centers target",Math.hypot(cam.x-target.x,cam.y-target.y)<1e-6);
+target.x+=100;cam.update(1/60,[target]);check("Tracking motion without lag",Math.abs(cam.x-target.x)<1e-6);
+cam.zoom(2,100,100,800,600);check("Zoom preserves tracking",cam.lock==="p");
+cam.pan(20,0);check("Pan unlocks tracking",cam.lock===null);
+cam.follow(target);cam.update(.016,[]);check("Missing target unlocks camera",cam.lock===null);
+check("Invalid camera restore rejected",!cam.restore({x:0,y:0,s:0}));
+check("Valid camera restore",cam.restore({x:1,y:2,s:3})&&cam.s===3);
+console.log(count+" total regression tests");
