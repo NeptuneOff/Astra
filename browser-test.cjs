@@ -61,6 +61,13 @@ const assert=require("node:assert/strict");
   await page.locator("#settingsOpen").click();await page.locator("#videoFPS").selectOption("24");await page.locator("#videoStart").click();await page.locator("#videoStop").waitFor();await page.waitForTimeout(600);
   const videoDownload=page.waitForEvent("download");await page.locator("#videoStop").click();const vd=await videoDownload;assert.match(vd.suggestedFilename(),/^astra-\d+\.(webm|mp4)$/);const videoPath=await vd.path();assert.ok(require("node:fs").statSync(videoPath).size>100);await page.locator("#videoStop").waitFor({state:"hidden"});
   console.log("Canvas video export passed");
+  await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").check();await page.locator("#settingsClose").click();
+  await page.locator("#scenario").selectOption("earth");if(await page.locator("#pauseCam").getAttribute("aria-label")==="Reprendre")await page.locator("#pauseCam").click();
+  await page.waitForFunction(()=>document.querySelector("#liveWorkerStatus").textContent.includes("Worker actif"));
+  await page.locator("#pauseCam").click();assert.equal(await page.locator("#pauseCam").getAttribute("aria-label"),"Reprendre");
+  await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
+  console.log("Interactive physics Worker passed");
+
 
   const gpuResult=await page.evaluate(async()=>{if(!navigator.gpu)return "unsupported";const adapter=await navigator.gpu.requestAdapter();if(!adapter)return "no-adapter";const p=[{x:-1,y:0,vx:0,vy:-.3,m:.5,group:-1},{x:1,y:0,vx:0,vy:.3,m:.5,group:1}];const g=await window.AstraGPU.create(p,{dt:.006,soft:.025});try{const q=await g.step();if(!Array.from(q.state).every(Number.isFinite)||q.state[0]<=-1)throw Error("GPU integration incorrect");return "computed"}finally{g.dispose()}});console.log("WebGPU validation: "+gpuResult);
   await page.screenshot({path:"astra-desktop.png"});
