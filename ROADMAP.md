@@ -148,3 +148,7 @@ SPH continu désormais dans le moteur principal, sans création prédéfinie de 
 ## v0.33 — Généralisation et passage à l'échelle
 
 SPH automatique lors des rencontres des corps solides, marées extrêmes, création directe, différenciation fer/roche/eau, absorption par les astres non résolus, capacité 8 192. Arbre gravitationnel symétrique, voisins exacts, cache géométrique et Worker persistant avec diagnostics. Suivi de la structure dominante. Restent prioritaires : SPH GPU, pas adaptatifs locaux, relaxation hydrostatique, EOS et phases physiques, détection des agrégats liés plutôt que simplement connexes, raffinement adaptatif et validation des collisions à grande résolution. Ne pas convertir arbitrairement toutes les planètes éloignées en fluide : cela détruirait les performances des systèmes à grande échelle temporelle.
+
+## v0.34 — Initialisation hydrostatique et résolution locale
+
+Profil de pression initial ajusté au champ discret avec acceptation par résidu, pas SPH local invariant à une translation uniforme des vitesses, diagnostics énergétiques d'agrégats et candidats satellites, scénario de disque de débris et suivi caméra. Raffinement contrôlé des zones chaudes/comprimées sur demande, avec garde énergétique et conservation de masse/impulsions. Restent : relaxation hydrostatique complète, raffinements automatiques et coarsening, suivi individuel des particules liées, validation longue de l'accrétion, EOS multi-phase, accélération GPU et augmentation de la population au-delà de 8 192.
