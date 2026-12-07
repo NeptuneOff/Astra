@@ -95,3 +95,12 @@ Aucun modèle n'est considéré comme physiquement équivalent à Universe Sandb
 | Visuel | Textures pixel-art de surfaces, éclairage, effets, thèmes, photo | Finition graphique exhaustive, localisation complète et accessibilité avancée |
 
 **Critère de clôture inchangé :** un modèle indépendant ou heuristique ne constitue pas une parité complète. Le moteur principal, les laboratoires et les données de référence sont distingués. Pour la dimension strictement 2D, inclinaisons/nœuds et mouvements hors-plan n'ont pas d'équivalent physique exact.
+
+## v0.22.0 — Écarts réduits
+
+- Hydrodynamique : les collisions du monde principal peuvent maintenant utiliser un calcul SPH normalisé pour estimer les éjectas. Le transfert vers les corps du sandbox reste une approximation symétrique conservant masse et impulsions ; pas de SPH continu ni de fragmentation résolue.
+- Prédiction : perturbations orbitales sélectionnées partagées avec le moteur principal ; climat/évolution stellaire et collisions complexes restent exclus.
+- Gravité : potentiel J₂ équatorial conservatif, éditable, intégré au moteur et à la prédiction. Pas de termes tesséraux, axes inclinés ni mouvement hors-plan.
+- Validation : 124 assertions numériques ; parcours Chromium supplémentaires.
+
+Priorités suivantes : calculs SPH asynchrones et fragmentation mieux résolue ; EOS haute pression ; gestion des effets thermiques couplés ; replay déterministe ; optimisation du moteur interactif et validation GPU sur matériel compatible. La parité à 100 % n'est pas revendiquée.
