@@ -438,3 +438,19 @@ const symmetric=Grid.sources(new Float64Array([...p.slice(0,1),-.0001,0,...p.sli
 const flat=Grid.mesh(p,cam,w,h,0),warped=Grid.mesh(p,cam,w,h,1);check("Grid mesh deforms while retaining identical topology",flat.lines.length===warped.lines.length&&flat.lines.some((l,i)=>l.some((v,j)=>v!==warped.lines[i][j]))&&warped.lines.every(l=>l.every(Number.isFinite)));
 }
 console.log(count+" total regression tests");
+
+{
+const S=require("./sph-world.js"),Enc=require("./encounter.js"),s={seed:12345,variation:.35};
+for(const name of S.scenes.filter(n=>n!=="empty")){
+ const a=S.scene(name,256,s),b=S.scene(name,256,s),c=S.scene(name,256,{...s,seed:54321});
+ check("Seed reproduces initial scene "+name,JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()));
+ check("Different seeds vary initial matter "+name,JSON.stringify(a.snapshot())!==JSON.stringify(c.snapshot())&&Math.abs(a.mass()-c.mass())<1e-18&&Math.hypot(a.momentum().x,a.momentum().y)<1e-20);
+}
+const standard=S.scene("fluidimpact",256),zero=S.scene("fluidimpact",256,{seed:912,variation:0});check("Zero variation preserves standard initial state",JSON.stringify(standard.snapshot())===JSON.stringify(zero.snapshot()));
+const opts={...s,mass:1,radius:6371,ratio:.25,impactorRadius:4000,speed:20,offset:.7},q=Enc.setup({...opts,count:256}),f=S.scene("fluidcustom",256,opts),center=(parts)=>{let m=0,x=0,y=0,vx=0,vy=0;for(const p of parts){m+=p[0];x+=p[0]*p[1];y+=p[0]*p[2];vx+=p[0]*p[3];vy+=p[0]*p[4]}return {m,x:x/m,y:y/m,vx:vx/m,vy:vy/m}};
+const a=center(f.p.slice(0,q.n1)),b=center(f.p.slice(q.n1));check("Custom collision retains exact specified macroscopic parameters",Math.abs(b.m/a.m-.25)<1e-12&&Math.abs((a.vx-b.vx)*P.AU/P.DAY/1000-20)<1e-10&&Math.abs((b.y-a.y)/(q.a.r+q.b.r)-.7)<1e-12);
+const w=new S.World().reset("fluidimpact",256,s),snap=w.snapshot(),restored=new S.World().restore(snap);check("Seed and variation survive save restore",restored.seed===s.seed&&restored.variation===s.variation&&JSON.stringify(restored.snapshot())===JSON.stringify(snap));
+let rejected=false;try{S.scene("fluidimpact",256,{seed:-1,variation:1})}catch{rejected=true}check("Invalid launch seed rejected",rejected);
+const g=new Fluid.Fluid();g.add({m:3e-6,r:4e-5,x:0,y:0,vx:0,vy:0},256,.32);g.geometry(0);const buffer=g.geometryBuffer,kernel=g.kernelBuffer;g.drift(1e-7);g.geometry(0);check("SPH scratch buffers reused after drift",g.geometryBuffer===buffer&&g.kernelBuffer===kernel&&g.density().every((v,i)=>Math.abs(v-g.cache.rho[i])<=1e-12*Math.abs(v)));
+}
+console.log(count+" total regression tests");
