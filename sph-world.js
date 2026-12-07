@@ -76,7 +76,14 @@ class World{
  const after=f.energy(),next=f.momentum();this.initial=after;this.lastMetrics=null;
  return {id,massBefore:total,massAfter:f.mass(),energyInjected:after-before,deltaP:[next.x-mom.x,next.y-mom.y],deltaL:next.L-mom.L}
  }
- refine(){const before=this.fluid.energy(),q=this.fluid.refine();if(q.added){this.aggregateTracker.clear();q.energyJump=this.fluid.energy()-before;this.lastMetrics=null}return q}
+ refine(){
+ const f=this.fluid,before=f.energy(),all=f.clusters(true,true),host=all.find(g=>g.bound),priority=new Float64Array(f.p.length);
+ if(host){const mu=G*host.m,average=host.m/host.count;
+  for(const g of all){if(g===host||g.m>.05*host.m)continue;for(const i of g.members){const p=f.p[i],x=p[1]-host.x,y=p[2]-host.y,vx=p[3]-host.vx,vy=p[4]-host.vy,r=Math.hypot(x,y),j=x*vy-y*vx,E=.5*(vx*vx+vy*vy)-mu/Math.max(r,1e-30);
+   if(r>1.5*host.r&&E<0&&j*j/mu>host.r&&p[0]>.25*average)priority[i]=Math.min(1,.3*p[0]/average)
+  }}
+ }
+ const q=f.refine([],[],256,priority);if(q.added){this.aggregateTracker.clear();q.energyJump=this.fluid.energy()-before;this.lastMetrics=null}return q}
  advance(seconds,budget=8,clock=()=>0){if(!Number.isFinite(seconds)||seconds<=0||seconds>1e8)throw Error("Durée invalide");let left=seconds/DAY,steps=0,t0=clock();while(left>1e-12&&steps<budget){const dt=this.fluid.step(left);if(!Number.isFinite(dt)||dt<=1e-12)break;this.t+=dt;left-=dt;steps++;if(clock()-t0>=55)break}return {steps,advanced:seconds-left*DAY,limited:left*DAY>1e-5,ms:clock()-t0}}
  metrics(){const f=this.fluid,components=f.energyComponents(),energy=components.total,all=f.clusters(true,true),orbital=classify(f,all),groups=this.aggregateTracker.update(f.p,all.filter(q=>q.count>=4).slice(0,40),this.t);return {mass:f.mass(),energy,components,orbital,drift:this.initial?(energy-this.initial)/Math.abs(this.initial):0,groups,builds:f.neighbourBuilds,reuses:f.neighbourReuses,stats:f.stats||null}}
 }
