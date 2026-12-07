@@ -12,6 +12,12 @@ const assert=require("node:assert/strict");
   page.on("pageerror",e=>errors.push(String(e)));
   await page.goto("http://127.0.0.1:8174");await page.locator("#objects button").first().waitFor();
   assert.equal(await page.locator("#objects button").count(),5);
+  await page.waitForFunction(()=>document.querySelector("#bootStatus").hidden);
+  const scenePixels=await page.locator("#space").evaluate(c=>{const p=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let warm=0,lit=0;for(let i=0;i<p.length;i+=4){if(p[i]>140&&p[i]>p[i+2]+25)warm++;if(Math.max(p[i],p[i+1],p[i+2])>100)lit++}return {width:c.width,height:c.height,warm,lit}});
+  assert.ok(scenePixels.width>100&&scenePixels.height>100&&scenePixels.warm>10&&scenePixels.lit>50,JSON.stringify(scenePixels));
+  console.log("Viewport startup and visible star pixels passed",scenePixels);
+  const broken=await browser.newPage();await broken.route("**/fluid.js?*",r=>r.abort());await broken.goto("http://127.0.0.1:8174");await broken.locator("#bootRetry").waitFor();assert.match(await broken.locator("#bootMessage").textContent(),/ASTRA :/);await broken.close();
+
   await page.locator("#pauseCam").click();await page.locator("#focusCam").click();
   await page.waitForFunction(()=>document.querySelector("#targetMode").textContent.includes("Soleil"));
   await page.locator("#nextTarget").click();assert.equal(await page.locator("#targetName").textContent(),"Mercure");
