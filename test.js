@@ -274,3 +274,24 @@ for(const dir of [-1,1]){
 const kfall=new Kerr.Geodesic({r:6,a:.9,L:0,vr:-.2});for(let i=0;i<10000&&!kfall.captured;i++)kfall.step();
 check("Kerr inward capture",kfall.captured&&Math.abs(kfall.r-Kerr.horizon(.9))<1e-10);
 console.log(count+" total regression tests");
+
+const Acc=require("./accretion.js");
+const ac=new Acc.Cloud(),pm=1e-10,pr=Acc.radius(pm,3000),slow=.1*Math.sqrt(P.G*pm/pr);
+function parcel(x,y,vx,vy,m=pm,r=pr){return [m,r,x,y,vx,vy,0,0]}
+ac.p=[parcel(-pr,0,slow,0),parcel(pr,0,-slow,0)];ac.resolve([],0,()=>{});
+check("Massive particles accrete at low velocity",ac.p.length===1&&ac.merges===1&&ac.mass()===2*pm&&Math.abs(ac.p[0][4])<1e-20);
+const reb=new Acc.Cloud(),vReb=Math.sqrt(2*P.G*pm/pr)*.65;
+reb.p=[parcel(-pr,0,vReb,0),parcel(pr,0,-vReb,0)];const rb0=reb.momentum();reb.resolve([],0,()=>{});
+check("Moderate particle collision rebounds",reb.p.length===2&&reb.rebounds===1&&reb.p[0][4]<0&&reb.p[1][4]>0&&Math.abs(reb.momentum().x-rb0.x)<1e-20);
+const frag=new Acc.Cloud(),vFrag=10*Math.sqrt(P.G*pm/pr);frag.p=[parcel(-pr,0,vFrag,slow),parcel(pr,0,-vFrag,-slow)];const fragP=frag.momentum();frag.resolve([],0,()=>{});
+check("High energy impact produces fragments",frag.p.length===3&&frag.breakups===1&&Math.abs(frag.mass()-2*pm)<1e-24);
+check("Fragmentation conserves momentum and angular momentum",Math.abs(frag.momentum().x-fragP.x)<1e-20&&Math.abs(frag.momentum().y-fragP.y)<1e-20&&Math.abs(frag.momentum().L-fragP.L)<1e-24&&frag.heat>0);
+const reaction=new Acc.Cloud(),rp=P.body("Test",1e-6,5000,0,0,0,0,"#ffffff");reaction.p=[parcel(.01,0,0,0)];reaction.kick([rp],.1);
+check("Massive particles gravitationally accelerate main bodies",rp.vx>0&&reaction.p[0][4]<0&&Math.abs(rp.m*rp.vx+reaction.momentum().x)<1e-24);
+const c1=new Acc.Cloud(),c2=new Acc.Cloud(),diskOpts={host:rp,count:256,mass:1e-6,inner:.02,outer:.05,seed:42};c1.add(diskOpts);c2.add(diskOpts);check("Seeded massive disk reproducible",JSON.stringify(c1.snapshot())===JSON.stringify(c2.snapshot()));
+const capInput=U.snapshot(new P.Engine([rp]),new Camera(),rp.id,0);capInput.cloud= new Acc.Cloud().snapshot();capInput.cloud.p=[parcel(rp.r+pr,0,-slow,0)];const capWorld=World.create(capInput),beforeMass=rp.m+pm;capWorld.sim.step(1e-5);
+check("Massive parcel accretes onto main-world body",capWorld.state.cloud.p.length===0&&capWorld.state.cloud.captures===1&&Math.abs(capWorld.sim.bodies[0].m-beforeMass)<1e-20);
+check("Massive particle model survives save validation",U.validate({...capInput,cloud:frag.snapshot()}).cloud.breakups===1);
+const diskInput=U.snapshot(new P.Engine([rp]),new Camera(),rp.id,0);diskInput.cloud=c1.snapshot();const diskWorld=World.create(diskInput),diskMass=diskWorld.state.cloud.mass()+diskWorld.sim.bodies[0].m;diskWorld.sim.advance(.001,8);
+check("Massive disk evolves in shared world without mass loss",Math.abs(diskWorld.state.cloud.mass()+diskWorld.sim.bodies[0].m-diskMass)<1e-18&&diskWorld.state.cloud.p.every(p=>p.every(Number.isFinite)));
+console.log(count+" total regression tests");
