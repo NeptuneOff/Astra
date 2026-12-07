@@ -311,3 +311,28 @@ check("SPH save validates and retains material state",JSON.stringify(U.validate(
 const solid=P.body("Host",1e-6,5000,.001,0,0,0,"#ffffff"),localFluid=new Fluid.Fluid();localFluid.add({m:1e-8,r:1e-5,x:0,y:0,vx:0,vy:0},32,.32);const fp0=localFluid.momentum();localFluid.kick([solid],.0001);
 check("SPH gravity acts reciprocally on rigid bodies",solid.vx<0&&localFluid.momentum().x>0&&Math.abs(localFluid.momentum().x-fp0.x+solid.m*solid.vx)<1e-21);
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid(),R=4e-5,m=3e-6;
+f.add({m,r:R,x:0,y:0,vx:0,vy:0,matter:{spin:3}},1024,.32,{iron:.32,rock:.6,water:.08});
+check("SPH conversion retains all three material masses", [0.32,.6,.08].every((v,k)=>Math.abs(f.p.filter(p=>p[9]===k).reduce((s,p)=>s+p[0],0)-m*v)<1e-18));
+check("SPH conversion preserves initial spin angular momentum",Math.abs(f.momentum().L-.4*m*R*R*3)<1e-25);
+const exact=f.forces([],0),fast=f.forces([],.45),warm=f.forces([],.45);
+let err=0,norm=0,px=0,py=0,L=0;for(let i=0;i<f.p.length;i++){err+=(exact.ax[i]-fast.ax[i])**2+(exact.ay[i]-fast.ay[i])**2;norm+=exact.ax[i]**2+exact.ay[i]**2;const p=f.p[i];px+=p[0]*fast.ax[i];py+=p[0]*fast.ay[i];L+=p[0]*(p[1]*fast.ay[i]-p[2]*fast.ax[i])}
+check("Symmetric tree force error below 10 percent RMS",Math.sqrt(err/norm)<.1);
+check("Tree accepts distant nodes and reduces direct pair evaluations",fast.stats.approx>0&&fast.stats.exact<1024*1023/4);
+check("Tree force and torque conserve momentum",Math.hypot(px,py)<1e-18&&Math.abs(L)<1e-22);
+check("Cached SPH force is numerically identical",warm.ax.every((a,i)=>a===fast.ax[i])&&warm.ay.every((a,i)=>a===fast.ay[i]));
+f.kick([],1e-7);f.drift(1e-7);check("Geometry cache invalidates after drift",f.cache===null);
+const two=new Fluid.Fluid();two.add({m,r:R,x:-3*R,y:0,vx:0,vy:0},128,.32);two.add({m:m*.5,r:R*.7,x:3*R,y:0,vx:0,vy:0},128,.2);
+const groups=two.clusters();check("Disconnected SPH material structures detected",groups.length===2&&Math.abs(groups[0].m-m)<1e-18);
+const x=P.body("Rock A",m,6371,-1.1*R,0,.001,0,"#abcdef"),y=P.body("Rock B",m,6371,1.1*R,0,-.001,0,"#abcdef");
+const snap=U.snapshot(new P.Engine([x,y]),new Camera(),x.id,0);snap.settings={speed:1,scenario:"collision",flags:{fxFluidAuto:true,fxFluidTide:true}};
+const aw=World.create(snap);aw.sim.stepLimit(.01);
+check("Ordinary rigid encounter automatically becomes continuous material",aw.sim.bodies.length===0&&aw.state.fluid.p.length===1536&&Math.abs(aw.state.fluid.mass()-2*m)<1e-18);
+check("Auto-resolution has a dynamic step budget",aw.sim.stepBudget(400)<10);
+check("Auto-resolution survives snapshot validation",U.validate(aw.snapshot()).settings.flags.fxFluidAuto&&U.validate(aw.snapshot()).fluid.p.length===1536);
+snap.settings.flags.fxFluidAuto=false;const old=World.create(snap);old.sim.stepLimit(.01);check("Legacy rigid physics remains available",old.sim.bodies.length===2&&old.state.fluid.p.length===0);
+const large=new Fluid.Fluid();large.add({m,r:R,x:0,y:0,vx:0,vy:0},8192,.32);check("8192 SPH particles can be initialized and saved",Fluid.MAX===8192&&U.validate({...snap,bodies:[],fluid:large.snapshot()}).fluid.p.length===8192);
+}
+console.log(count+" total regression tests");
