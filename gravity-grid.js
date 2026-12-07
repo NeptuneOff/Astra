@@ -16,10 +16,10 @@ function createGravityGrid(P){
  function field(x,y,src,scale){let ax=0,ay=0;for(const q of src){const dx=q.x-x,dy=q.y-y,d2=dx*dx+dy*dy+q.soft2,k=q.m/(d2*Math.sqrt(d2));ax+=k*dx;ay+=k*dy}const k=SI*scale*scale;return [ax*k,ay*k]}
  // Bound the displacement Jacobian below unity to prevent folded grid cells.
  function prepareWarp(src,scale,spacing,strength){const softened=src.map(q=>({...q,soft2:Math.max(q.soft2,(spacing*.65)**2)})),k=SI*scale*scale;
-  const gradient=softened.reduce((sum,q)=>sum+2*k*q.m/(q.soft2*Math.sqrt(q.soft2)),0),amplitude=Math.min(spacing*.68*clamp(strength,0,2),1.5/Math.max(1e-100,gradient));
-  return {src:softened,amplitude:Number.isFinite(amplitude)?amplitude:0,scale}
+  const gradient=softened.reduce((sum,q)=>sum+k*q.m/(q.soft2*Math.sqrt(q.soft2)),0),amplitude=spacing*.68*clamp(strength,0,2),normalization=Math.max(2,gradient*amplitude/.75);
+  return {src:softened,amplitude:Number.isFinite(amplitude)?amplitude:0,normalization,scale}
  }
- function warp(x,y,src,scale,spacing,strength,prepared=null){if(strength<=0||!src.length)return [x,y];const q=prepared||prepareWarp(src,scale,spacing,strength),[ax,ay]=field(x,y,q.src,q.scale),a=Math.hypot(ax,ay);if(!a||!Number.isFinite(a))return [x,y];const k=q.amplitude/(a+2);return [x+ax*k,y+ay*k]}
+ function warp(x,y,src,scale,spacing,strength,prepared=null){if(strength<=0||!src.length)return [x,y];const q=prepared||prepareWarp(src,scale,spacing,strength),[ax,ay]=field(x,y,q.src,q.scale),a=Math.hypot(ax,ay);if(!a||!Number.isFinite(a))return [x,y];const k=q.amplitude/(a+q.normalization);return [x+ax*k,y+ay*k]}
  function mesh(p,cam,w,h,strength=1,eco=false){
   const src=strength>0?sources(p,cam,w,h,eco?8:12,true):[],target=eco?72:54,raw=target/cam.s,base=10**Math.floor(Math.log10(raw)),spacing=[base,base*2,base*5,base*10].reduce((a,b)=>Math.abs(Math.log(b/raw))<Math.abs(Math.log(a/raw))?b:a)*cam.s;
   const c=Math.cos(cam.angle),s=Math.sin(cam.angle),phaseX=((w/2-cam.x*cam.s)%spacing+spacing)%spacing,phaseY=((h/2+cam.y*cam.s)%spacing+spacing)%spacing;
