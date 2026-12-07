@@ -32,13 +32,19 @@ function react(f,maxEvents=32){
  if(!candidates.length)return report;
  candidates.sort((a,b)=>a.d-b.d||a.metal-b.metal||a.sulfur-b.sulfur);
  const used=new Uint8Array(n),next=p.slice(),products=[];let heat=0;
- function product(q,m,rule){const a=q.slice();a[0]=m;a[8]*=materials[rule.product].stiffness/materials[q[9]].stiffness;a[9]=rule.product;return a}
+ const rho=f.density();
+ function product(q,m,rule,index){const a=q.slice();a[0]=m;a[8]*=materials[rule.product].stiffness/materials[q[9]].stiffness;a[9]=rule.product;
+  // Match stored elastic energy at the instantaneous density when stiffness changes.
+  const old=Math.max(1,rho[index]/q[7]),cold=q[8]*(Math.log(old)+1/old-1);
+  if(cold>0){const target=cold/a[8],fn=x=>x+Math.exp(-x)-1;let lo=0,hi=Math.max(1,target+1);for(let i=0;i<42;i++){const mid=(lo+hi)/2;if(fn(mid)>target)hi=mid;else lo=mid}a[7]=Math.max(1e-30,rho[index]*Math.exp(-(lo+hi)/2))}
+  return a
+ }
  for(const {metal,sulfur,rule} of candidates){if(report.events>=maxEvents)break;if(used[metal]||used[sulfur])continue;const a=p[metal],b=p[sulfur],am=Math.min(a[0],b[0]/rule.ratio),bm=am*rule.ratio;
   const ar=Math.max(0,a[0]-am),br=Math.max(0,b[0]-bm),tol=1e-12*Math.max(a[0],b[0]),splitA=ar>tol,splitB=br>tol;
   // No arbitrarily tiny fragments. A limiting reactant is exhausted; the
   // excess stays in place. Skip extreme packet ratios rather than lose mass.
   if((splitA&&ar<a[0]*.05)||(splitB&&br<b[0]*.05)||am<a[0]*.05||bm<b[0]*.05||next.length+Number(splitA)+Number(splitB)>MAX)continue;
-  const pa=product(a,splitA?am:a[0],rule),pb=product(b,splitB?bm:b[0],rule);
+  const pa=product(a,splitA?am:a[0],rule,metal),pb=product(b,splitB?bm:b[0],rule,sulfur);
   if(splitA){const residual=a.slice();residual[0]=ar;next[metal]=residual;next.push(pa)}else next[metal]=pa;
   if(splitB){const residual=b.slice();residual[0]=br;next[sulfur]=residual;next.push(pb)}else next[sulfur]=pb;
   const mass=pa[0]+pb[0],q=mass*rule.heat/specificSI;pa[5]+=q/mass;pb[5]+=q/mass;products.push(pa,pb);heat+=q;
