@@ -1,6 +1,6 @@
-# ASTRA — Matière & gravité (v0.37.1)
+# ASTRA — Matière & gravité (v0.38.0)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0371)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0380)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
@@ -12,6 +12,12 @@ Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitan
 - Deux styles visuels du même moteur : matière continue (sprites circulaires superposés à bords doux) et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Variations initiales (v0.38.0)
+
+Chaque chargement d'une scène dans l'interface génère une nouvelle graine 32 bits. Intensité initiale 35 %, réglable dans « Variations initiales » ; verrouiller la graine pour répéter la distribution initiale, ou choisir 0 % pour revenir aux conditions standard. La position et la phase d'échantillonnage des particules sont perturbées dans leurs couches de matière ; les masses et les paramètres de spin sont conservés. Le scénario Théia prédéfini varie aussi légèrement la vitesse et le décalage d'impact (à 100 % : ±6 % en vitesse, ±0,08 en décalage géométrique). Les collisions personnalisées conservent leurs paramètres macroscopiques saisis. Les disques varient la distribution et les vitesses initiales. Aucun bruit n'est injecté pendant l'intégration. Graine et intensité sont incluses dans les sauvegardes et l'historique. Une graine reproduit les conditions initiales à scénario, résolution, paramètres et version identiques ; la cadence interactive ne garantit pas des trajectoires bit à bit identiques.
+
+Optimisations : réutilisation des buffers de voisinage et coefficients de noyau, suppression de la construction redondante de l'arbre d'un agrégat unique, suppression des redessins du canvas lorsque les particules, la caméra et les options sont inchangées, limitation des mises à jour DOM de l'échelle. La télémétrie compte les images évitées. Les essais ponctuels sur 2 048 particules ne montrent pas d'accélération CPU nette et reproductible ; les résultats numériques des essais comparatifs sont identiques. Les gains portent principalement sur les allocations et la charge graphique statique.
 
 ## Grille gravitationnelle (v0.37.1)
 
