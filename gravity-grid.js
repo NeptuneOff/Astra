@@ -12,24 +12,31 @@ function createGravityGrid(P){
   const out=[];for(let i=0;i<mass.length;i++)if(mass[i]>0)out.push({m:mass[i],x:cx[i],y:cy[i],soft2:Math.max(4,variance[i]/mass[i])});return out
  }
  function field(x,y,src,scale){let ax=0,ay=0;for(const q of src){const dx=q.x-x,dy=q.y-y,d2=dx*dx+dy*dy+q.soft2,k=q.m/(d2*Math.sqrt(d2));ax+=k*dx;ay+=k*dy}const k=SI*scale*scale;return [ax*k,ay*k]}
- // The display is a smooth composition of radial compression maps, not a physical force.
- // Every individual map has positive radial and tangential derivatives (alpha < 1).
- // Local normalization avoids suppressing the entire grid when many mass cells are occupied.
+ // Order-independent, compact, C1 deformation field at two spatial scales.
+ // Each scale has a Lipschitz bound: the active sources all overlap each
+ // other's supports, so their mass-normalized coefficients sum to <= level.
+ // The radial kernel d*(1-r²/R²)^2 has derivative norm <= 1.
+ // Consequently the combined displacement has norm < 1 and cannot fold.
  function prepareWarp(src,scale,spacing,strength){
-  const k=SI*scale*scale,level=.34*clamp(strength,0,2),softened=src.map(q=>({...q,sigma2:Math.max((spacing*1.45)**2,Math.min((spacing*4)**2,q.soft2*2))}));
-  for(const q of softened){let local=0;for(const b of softened){const d2=(q.x-b.x)**2+(q.y-b.y)**2;local+=b.m*Math.exp(-d2/(2*q.sigma2))}
-   const acceleration=k*local/q.sigma2,response=acceleration/(acceleration+.025);q.alpha=level*response*q.m/Math.max(local,q.m,1e-100)}
-  return softened.filter(q=>q.alpha>1e-7)
+  const k=SI*scale*scale,level=.36*clamp(strength,0,2),out=[];
+  for(const [size,weight] of [[3.5,.72],[7,.28]]){
+   const cells=src.map(q=>({...q,R:Math.max(spacing*size,Math.min(spacing*size*2,Math.sqrt(q.soft2)*3))}));
+   for(const q of cells){let local=0;for(const b of cells){const d=Math.hypot(q.x-b.x,q.y-b.y)/(q.R+b.R);if(d>=1.5)continue;const t=clamp((d-1)*2,0,1),blend=1-t*t*(3-2*t);local+=b.m*blend}
+    const acceleration=k*local/(q.R*q.R*.25),response=acceleration/(acceleration+.025),alpha=level*weight*response*q.m/Math.max(local,q.m,1e-100);
+    if(alpha>1e-9)out.push({x:q.x,y:q.y,invR2:1/(q.R*q.R),alpha})
+   }
+  }
+  return out
  }
- function warp(x,y,src,scale,spacing,strength,prepared=null){if(strength<=0||!src.length)return [x,y];const q=prepared||prepareWarp(src,scale,spacing,strength);
-  for(const a of q){const dx=a.x-x,dy=a.y-y,r2=dx*dx+dy*dy,f=a.alpha*a.sigma2/(a.sigma2+r2);x+=dx*f;y+=dy*f}
-  return [x,y]
+ function warp(x,y,src,scale,spacing,strength,prepared=null){if(strength<=0||!src.length)return [x,y];const q=prepared||prepareWarp(src,scale,spacing,strength);let dx=0,dy=0;
+  for(const a of q){const u=a.x-x,v=a.y-y,t=1-(u*u+v*v)*a.invR2;if(t<=0)continue;const f=a.alpha*t*t;dx+=u*f;dy+=v*f}
+  return [x+dx,y+dy]
  }
- function mesh(p,cam,w,h,strength=1,eco=false){
-  const src=strength>0?sources(p,cam,w,h,eco?8:12,true):[],target=eco?72:54,raw=target/cam.s,base=10**Math.floor(Math.log10(raw)),spacing=[base,base*2,base*5,base*10].reduce((a,b)=>Math.abs(Math.log(b/raw))<Math.abs(Math.log(a/raw))?b:a)*cam.s;
+ function mesh(p,cam,w,h,strength=1,eco=false,worldSpacing=0){
+  const src=strength>0?sources(p,cam,w,h,eco?8:12,true):[],target=eco?72:54,raw=target/cam.s,base=10**Math.floor(Math.log10(raw)),spacing=(worldSpacing>0?worldSpacing:[base,base*2,base*5,base*10].reduce((a,b)=>Math.abs(Math.log(b/raw))<Math.abs(Math.log(a/raw))?b:a))*cam.s;
   const c=Math.cos(cam.angle),s=Math.sin(cam.angle),phaseX=((w/2-cam.x*cam.s)%spacing+spacing)%spacing,phaseY=((h/2+cam.y*cam.s)%spacing+spacing)%spacing;
-  const prepared=prepareWarp(src,cam.s,spacing,strength),extent=Math.hypot(w,h),x0=w/2-extent,y0=h/2-extent,x1=w/2+extent,y1=h/2+extent,margin=spacing*2,step=spacing/(eco?4:8),lines=[];
-  const rotated=Math.abs(cam.angle)>1e-10,l=rotated?x0:-margin,r=rotated?x1:w+margin,b=rotated?y0:-margin,t=rotated?y1:h+margin;
+  const prepared=prepareWarp(src,cam.s,spacing,strength),margin=spacing*2,step=spacing/(eco?4:8),lines=[];
+  const hw=(Math.abs(c)*w+Math.abs(s)*h)/2+margin,hh=(Math.abs(s)*w+Math.abs(c)*h)/2+margin,l=w/2-hw,r=w/2+hw,b=h/2-hh,t=h/2+hh;
   const project=(x,y)=>{const dx=x-w/2,dy=y-h/2,xx=w/2+dx*c-dy*s,yy=h/2+dx*s+dy*c;return warp(xx,yy,src,cam.s,spacing,strength,prepared)};
   // Integer lattice indices: both axes share exactly the same deformed intersection.
   const sub=eco?4:8,minX=Math.floor((l-phaseX)/spacing)*sub,maxX=Math.ceil((r-phaseX)/step),minY=Math.floor((b-phaseY)/spacing)*sub,maxY=Math.ceil((t-phaseY)/step),nx=maxX-minX+1,ny=maxY-minY+1,vertices=new Float32Array(nx*ny*2),seen=new Uint8Array(nx*ny);
@@ -37,7 +44,8 @@ function createGravityGrid(P){
   function line(fixed,vertical){const start=vertical?minY:minX,end=vertical?maxY:maxX,points=new Float32Array((end-start+1)*2);for(let i=start;i<=end;i++){const k=vertical?vertex(fixed,i):vertex(i,fixed),j=(i-start)*2;points[j]=vertices[k];points[j+1]=vertices[k+1]}lines.push(points)}
   for(let i=minX;i<=maxX;i+=sub)line(i,true);
   for(let j=minY;j<=maxY;j+=sub)line(j,false);
-  return {lines,spacing,sourceCount:src.length,evaluations,verticalCount:Math.floor((maxX-minX)/sub)+1}
+  const originX=Math.round((phaseX-w/2+cam.x*cam.s)/spacing)*sub,originY=Math.round((phaseY-h/2-cam.y*cam.s)/spacing)*sub;
+  return {lines,spacing,sourceCount:src.length,evaluations,verticalCount:Math.floor((maxX-minX)/sub)+1,lattice:{x:minX+originX,y:minY+originY,nx,ny,sub}}
  }
  return {sources,field,warp,mesh}
 }
