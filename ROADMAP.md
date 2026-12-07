@@ -152,3 +152,7 @@ SPH automatique lors des rencontres des corps solides, marées extrêmes, créat
 ## v0.34 — Initialisation hydrostatique et résolution locale
 
 Profil de pression initial ajusté au champ discret avec acceptation par résidu, pas SPH local invariant à une translation uniforme des vitesses, diagnostics énergétiques d'agrégats et candidats satellites, scénario de disque de débris et suivi caméra. Raffinement contrôlé des zones chaudes/comprimées sur demande, avec garde énergétique et conservation de masse/impulsions. Restent : relaxation hydrostatique complète, raffinements automatiques et coarsening, suivi individuel des particules liées, validation longue de l'accrétion, EOS multi-phase, accélération GPU et augmentation de la population au-delà de 8 192.
+
+## v0.35 — UX et performance interactive
+
+Accès direct aux expériences depuis la scène, configurateur d'impact, panneau SPH compact, suivi et coloration thermique à portée de clic, qualité de rendu indépendante de la physique. Calcul des coefficients hydrodynamiques préfactorisé, buffers Float64 transférables, cache du fond et groupement du rendu, lots Worker interactifs bornés. Les prochaines priorités physiques restent le SPH GPU, la relaxation complète, l'adaptation automatique de résolution, les EOS matériaux et la validation de la formation naturelle de satellites. Le plafond de 8 192 particules et les limitations 2D demeurent.
