@@ -31,16 +31,30 @@ snapshot(){return {p:this.p.map(p=>p.slice())}}
 mass(){return this.p.reduce((s,p)=>s+p[0],0)}
 momentum(){return this.p.reduce((s,p)=>({x:s.x+p[0]*p[3],y:s.y+p[0]*p[4],L:s.L+p[0]*(p[1]*p[4]-p[2]*p[3])}),{x:0,y:0,L:0})}
 density(root=tree(this.p)){const p=this.p,rho=new Float64Array(p.length);for(let i=0;i<p.length;i++)rho[i]=p[i][0]*W(0,p[i][6]);pairs(root,p,(i,j,dx,dy,r,h)=>{const w=W(r,h);rho[i]+=p[j][0]*w;rho[j]+=p[i][0]*w});return rho}
-add(b,count=512,core=.32,composition=null){
+add(b,count=512,core=.32,composition=null,balance=false){
  if(!Number.isInteger(count)||count<32||this.p.length+count>MAX||!Number.isFinite(core)||core<0||core>1||![b.m,b.r,b.x,b.y,b.vx,b.vy].every(Number.isFinite)||b.m<=0||b.r<=0)throw Error("Paramètres SPH invalides");
  const fractions=composition?[composition.iron||0,composition.rock||0,composition.water||0]:[core,1-core,0],sum=fractions.reduce((s,v)=>s+v,0);if(!(sum>0)||fractions.some(v=>!Number.isFinite(v)||v<0)||composition?.gas>1e-8)throw Error("Composition SPH solide invalide");
  const layers=fractions.map((f,k)=>({k,f:f/sum,area:f/[7874,3300,1000][k],n:0})).filter(q=>q.f>0),areaTotal=layers.reduce((s,q)=>s+q.area,0);
  let left=count;for(let i=0;i<layers.length;i++){const q=layers[i];q.area/=areaTotal;q.n=i===layers.length-1?left:Math.max(1,Math.min(left-(layers.length-i-1),Math.round(q.area*count)));left-=q.n}
  const start=this.p.length,R=b.r,h=1.8*R/Math.sqrt(count),cs2=8*G*b.m/R,spin=b.matter?.spin||0,local=[];let area0=0,index=0;for(const layer of layers){for(let i=0;i<layer.n;i++){const a=index++*2.399963229728653,rad=R*Math.sqrt(area0+layer.area*(i+.5)/layer.n),x=rad*Math.cos(a),y=rad*Math.sin(a),m=b.m*layer.f/layer.n;local.push([m,b.x+x,b.y+y,b.vx-spin*y,b.vy+spin*x,0,h,1,cs2*[1.5,1,.65][layer.k],layer.k])}area0+=layer.area}
  let x=0,y=0;for(const p of local){x+=p[0]*(p[1]-b.x);y+=p[0]*(p[2]-b.y)}let I=0;for(const p of local){p[1]-=x/b.m;p[2]-=y/b.m;I+=p[0]*((p[1]-b.x)**2+(p[2]-b.y)**2)}const omega=I?spin*.4*b.m*R*R/I:0;for(const p of local){p[3]=b.vx-omega*(p[2]-b.y);p[4]=b.vy+omega*(p[1]-b.x)}
- const isolated=new Fluid();isolated.p=local;const rho=isolated.density();this.p.push(...local);this.cache=null;for(let i=start;i<this.p.length;i++){const p=this.p[i],f=Math.min(1,((p[1]-b.x)**2+(p[2]-b.y)**2)/R**2),over=.55*G*b.m/R*(1-f)/p[8];p[7]=Math.max(1e-30,rho[i-start]/(1+over))}return count
+ const isolated=new Fluid();isolated.p=local;const rho=isolated.density();this.p.push(...local);this.cache=null;for(let i=start;i<this.p.length;i++){const p=this.p[i],f=Math.min(1,((p[1]-b.x)**2+(p[2]-b.y)**2)/R**2),over=.55*G*b.m/R*(1-f)/p[8];p[7]=Math.max(1e-30,rho[i-start]/(1+over))}if(balance)this.balance(start);return count
 }
 
+// Initialize a cold, nonrotating pressure profile from the actual softened
+// gravity of the discretization. Accept only if the discrete force residual improves.
+balance(start=0,end=this.p.length){
+ const local=new Fluid();local.p=this.p.slice(start,end);const p=local.p,n=p.length;if(n<32)return null;
+ let m=0,x=0,y=0,vx=0,vy=0;for(const q of p){m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];vx+=q[0]*q[3];vy+=q[0]*q[4]}x/=m;y/=m;vx/=m;vy/=m;
+ let R=0,I=0,L=0;const rs=p.map(q=>{const dx=q[1]-x,dy=q[2]-y,r=Math.hypot(dx,dy);R=Math.max(R,r+q[6]*.5);I+=q[0]*r*r;L+=q[0]*(dx*(q[4]-vy)-dy*(q[3]-vx));return r});const omega=I?L/I:0,theta=n<=256?0:.45,c=local.geometry(theta),g=c.grav.get(theta),bins=Math.max(8,Math.min(48,Math.round(Math.sqrt(n)))),dr=R/bins,rho=new Float64Array(bins),acc=new Float64Array(bins),weight=new Float64Array(bins),pressure=new Float64Array(bins+1),ref=p.map(q=>q[7]);
+ for(let i=0;i<n;i++){const q=p[i],r=rs[i],k=Math.min(bins-1,Math.floor(r/dr)),inward=r?-(g.ax[i]*(q[1]-x)+g.ay[i]*(q[2]-y))/r:0;rho[k]+=q[0]*c.rho[i];acc[k]+=q[0]*Math.max(0,inward-omega*omega*r);weight[k]+=q[0]}
+ for(let k=0;k<bins;k++){if(weight[k]){rho[k]/=weight[k];acc[k]/=weight[k]}else{let j=k-1;while(j>=0&&!weight[j])j--;let l=k+1;while(l<bins&&!weight[l])l++;const z=j>=0?j:Math.min(bins-1,l);if(weight[z]){rho[k]=rho[z]/weight[z];acc[k]=acc[z]/weight[z]}}}
+ for(let k=bins-1;k>=0;k--)pressure[k]=pressure[k+1]+rho[k]*acc[k]*dr;
+ const target=p.map((q,i)=>{const u=Math.min(bins-1e-10,rs[i]/dr),k=Math.floor(u),f=u-k,P0=pressure[k]*(1-f)+pressure[k+1]*f;return Math.max(.15*c.rho[i],c.rho[i]-P0/q[8])});
+ const score=()=>{const f=local.forces([],theta);let sum=0;for(let i=0;i<n;i++){const q=p[i],ax=f.ax[i]+omega*omega*(q[1]-x),ay=f.ay[i]+omega*omega*(q[2]-y);sum+=q[0]*(ax*ax+ay*ay)}return Math.sqrt(sum/m)};
+ const before=score();let best=before,blend=0;for(const a of [.25,.5,.75,1]){for(let i=0;i<n;i++)p[i][7]=ref[i]*(1-a)+target[i]*a;const e=score();if(Number.isFinite(e)&&e<best){best=e;blend=a}}
+ for(let i=0;i<n;i++)p[i][7]=ref[i]*(1-blend)+target[i]*blend;this.cache=null;return {before,after:best,blend}
+}
 geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){const root=tree(p),rho=new Float64Array(n);for(let i=0;i<n;i++)rho[i]=p[i][0]*W(0,p[i][6]);let neighbours=[];const count=pairs(root,p,(i,j,dx,dy,r,h)=>{const w=W(r,h);rho[i]+=p[j][0]*w;rho[j]+=p[i][0]*w;if(neighbours){if(neighbours.length>=1800000)neighbours=null;else neighbours.push(i,j,dx,dy,r,h)}});this.cache={p,root,rho,neighbours,count,grav:new Map()}}const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=gravity(c.root,p,ax,ay,theta);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 forces(bodies=[],theta=this.p.length<=256?0:.45){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=g0.ax.slice(),ay=g0.ay.slice(),du=new Float64Array(n),pressure=p.map((q,i)=>q[8]*Math.max(0,rho[i]-q[7])+.4*rho[i]*q[5]),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count};
 const hydroPair=(i,j,dx,dy,r,h)=>{if(!r)return;const a=p[i],b=p[j],vx=a[3]-b[3],vy=a[4]-b[4],dot=vx*dx+vy*dy,mu=h*dot/(r*r+.01*h*h),c=Math.sqrt(Math.max(a[8],b[8])+.56*Math.max(a[5],b[5])),vis=dot<0?(-c*mu+2*mu*mu)/((rho[i]+rho[j])/2):0,g=grad(r,h)/r,f=-(pressure[i]/rho[i]**2+pressure[j]/rho[j]**2+vis)*g,thermal=-(.4*a[5]/rho[i]+.4*b[5]/rho[j]+vis)*g,work=-.5*thermal*dot;du[i]+=b[0]*work;du[j]+=a[0]*work;ax[i]+=b[0]*f*dx;ay[i]+=b[0]*f*dy;ax[j]-=a[0]*f*dx;ay[j]-=a[0]*f*dy};if(c.neighbours){const q=c.neighbours;for(let k=0;k<q.length;k+=6)hydroPair(q[k],q[k+1],q[k+2],q[k+3],q[k+4],q[k+5])}else pairs(root,p,hydroPair);
