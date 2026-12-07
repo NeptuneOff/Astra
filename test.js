@@ -348,3 +348,22 @@ check("SPH capture conserves total mass",Math.abs(q1.m+w.state.fluid.mass()-mass
 check("SPH capture conserves total linear momentum",Math.hypot(q1.m*q1.vx+p1.x-x0,q1.m*q1.vy+p1.y-y0)<1e-20);
 }
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid(),R=4e-5,m=3e-6;f.add({m,r:R,x:0,y:0,vx:0,vy:0},512,.32);
+const p0=f.momentum(),mass=f.mass(),result=f.balance();
+check("Hydrostatic initialization reduces discrete force residual",result.after<result.before*.95&&result.blend>0);
+check("Hydrostatic initialization leaves mass and momentum unchanged",f.mass()===mass&&JSON.stringify(f.momentum())===JSON.stringify(p0));
+const a=new Fluid.Fluid();a.add({m,r:R,x:0,y:0,vx:0,vy:0},128,.32,null,true);
+const t=a.limit([],1),boost=new Fluid.Fluid();boost.restore(a.snapshot());for(const p of boost.p){p[3]+=1;p[4]-=.7}
+check("Local SPH timestep is Galilean invariant",Math.abs(boost.limit([],1)/t-1)<1e-10);
+const far=new Fluid.Fluid();far.restore(a.snapshot());far.add({m,r:R,x:1000*R,y:0,vx:1,vy:0},128,.32,null,true);
+check("Separated fast bodies do not impose artificial global flow Courant constraint",far.limit([],1)>t*.8);
+const sys=new Fluid.Fluid(),d=12*R;sys.add({m,r:R,x:0,y:0,vx:0,vy:0},128,.32,null,true);sys.add({m:m*.01,r:R*.2,x:d,y:0,vx:0,vy:Math.sqrt(P.G*m/d)},64,.25,null,true);
+const cold=sys.clusters();sys.forces();const warm=sys.clusters();
+check("Bound structure diagnostics independent of geometry cache",cold.length===warm.length&&cold.every((q,i)=>q.bound===warm[i].bound&&Math.abs(q.binding-warm[i].binding)<1e-20));
+check("Self-bound aggregate and detached satellite candidate identified",cold.length===2&&cold.every(q=>q.bound)&&cold[1].orbit?.candidate&&cold[1].orbit.e<.02);
+const hot=new Fluid.Fluid();hot.restore(a.snapshot());for(const p of hot.p)p[5]=p[8]*100;
+check("Hot unbound matter is not labeled a bound aggregate",hot.clusters()[0].bound===false);
+}
+console.log(count+" total regression tests");
