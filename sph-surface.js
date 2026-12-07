@@ -20,7 +20,7 @@
  float x=texture(field,uv+vec2(pixel.x,0)).a-texture(field,uv-vec2(pixel.x,0)).a;float y=texture(field,uv+vec2(0,pixel.y)).a-texture(field,uv-vec2(0,pixel.y)).a;
  vec3 n=normalize(vec3(-x*8.0,-y*8.0,1.0));float light=.83+.24*dot(n,normalize(vec3(-.5,.65,1.0)));
  vec3 color=clamp(s.rgb/max(d,.003),0.0,1.0)*light;float alpha=max(edge,min(.28,d*1.25));outColor=vec4(color,alpha);}`;
- const materials=[[.843,.584,.349],[.435,.612,.733],[.706,.894,.933]];
+ const materials=window.AstraFluid.materials.map(q=>[1,3,5].map(i=>parseInt(q.color.slice(i,i+2),16)/255));
  function thermal(x){const h=(1-Math.max(0,Math.min(1,x)))*220/60,c=.9*(1-Math.abs(2*.6-1)),z=c*(1-Math.abs(h%2-1)),m=.6-c/2;let rgb=h<1?[c,z,0]:h<2?[z,c,0]:h<3?[0,c,z]:[0,z,c];return rgb.map(v=>v+m)}
  const heat=Array.from({length:64},(_,i)=>thermal(i/63));
  class Surface{

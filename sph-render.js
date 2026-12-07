@@ -1,6 +1,6 @@
 "use strict";
 (function(){
- const material=["#d79559","#6f9cbb","#b4e4ee"],heat=Array.from({length:24},(_,i)=>"hsl("+(220-220*i/23)+" 90% 60%)");
+ const material=typeof window!=="undefined"?window.AstraFluid.materials.map(q=>q.color):[],heat=Array.from({length:24},(_,i)=>"hsl("+(220-220*i/23)+" 90% 60%)");
  function sprite(color,smooth){const c=document.createElement("canvas");c.width=c.height=64;const x=c.getContext("2d");const g=x.createRadialGradient(32,32,0,32,32,31);g.addColorStop(0,color);g.addColorStop(smooth?.48:.78,color);g.addColorStop(smooth?.82:.94,color+"");g.addColorStop(1,"transparent");x.fillStyle=g;x.beginPath();x.arc(32,32,31,0,Math.PI*2);x.fill();return c}
  class MarkerMotion{
  constructor(duration=160){this.duration=duration;this.states=new Map()}
