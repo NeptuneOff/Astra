@@ -398,3 +398,17 @@ check("Custom impact starts without initial geometric overlap",Math.hypot(b.x-a.
 let rejected=false;try{Enc.setup({count:8193})}catch{rejected=true}check("Custom impact rejects invalid resolution",rejected);
 }
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid();f.add({m:3e-6,r:4e-5,x:0,y:0,vx:0,vy:0},256,.32);
+f.geometry(0);const builds=f.neighbourBuilds;
+for(let i=0;i<f.p.length;i++){f.p[i][1]+=(i%2===0?1:-1)*.07*f.p[i][6];f.p[i][2]+=.02*f.p[i][6]}f.cache=null;
+const g=f.geometry(0),rho=f.density();check("Buffered neighbour reuse evaluates exact current support",f.neighbourBuilds===builds&&f.neighbourReuses>0&&rho.every((x,i)=>Math.abs(x-g.rho[i])<=1e-12*Math.abs(x)));
+f.p[0][1]+=.3*f.p[0][6];f.cache=null;const g2=f.geometry(0);check("Neighbour buffer rebuilds when displacement exceeds skin",f.neighbourBuilds===builds+1&&f.density().every((x,i)=>Math.abs(x-g2.rho[i])<=1e-12*Math.abs(x)));
+f.p[0][6]*=1.5;f.cache=null;f.geometry(0);check("Neighbour buffer invalidates when smoothing changes",f.neighbourBuilds===builds+2);
+const mixed=new Fluid.Fluid();mixed.add({m:3e-6,r:4e-5,x:0,y:0,vx:0,vy:0},128,.32);mixed.add({m:3e-7,r:2e-5,x:7e-5,y:0,vx:0,vy:0},64,.3);
+mixed.geometry(0);for(let i=0;i<mixed.p.length;i++)mixed.p[i][1]+=(i%3-1)*.15*mixed.p[i][6];mixed.cache=null;const gm=mixed.geometry(0);check("Variable smoothing lengths preserve exact neighbours under buffer reuse",mixed.density().every((x,i)=>Math.abs(x-gm.rho[i])<=1e-12*Math.abs(x)));
+const snap=U.snapshot(new P.Engine([]),new Camera(),null,0);snap.fluid=f.snapshot();const owned=U.validate(snap,true);check("Trusted worker validation avoids duplicate particle copies",owned.fluid.p===snap.fluid.p);const adopted=new Fluid.Fluid();adopted.restore(owned.fluid,true);check("Validated transferred state is adopted without clone",adopted.p===owned.fluid.p&&adopted.cache===null);
+const detached=U.validate(snap);check("Ordinary save validation still clones particle state",detached.fluid.p!==snap.fluid.p);
+}
+console.log(count+" total regression tests");
