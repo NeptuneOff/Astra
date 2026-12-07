@@ -575,3 +575,13 @@ m.update([g(99,1),g(2,3,2)],401);m.update([g(2,3,2)],402);
 check("Disappearing aggregate markers leave no obsolete animation state",!m.states.has(1));
 }
 console.log(count+" total regression tests");
+
+{
+const {orbitEllipse}=require("./sph-render.js"),host={x:0,y:0,vx:0,vy:0,m:1,r:.01,bound:true},g={x:1,y:0,vx:0,vy:1,m:0,r:.01,bound:true};
+const a=orbitEllipse(g,host,1),b=orbitEllipse({...g,vy:Math.sqrt(1.5)},host,1);
+check("Circular osculating orbit geometry",Math.abs(a.a-1)<1e-12&&a.e<1e-12);
+check("Eccentric orbit has correct focus and semi-major axis",Math.abs(b.a-2)<1e-12&&Math.abs(b.e-.5)<1e-12&&Math.abs(b.x+1)<1e-12);
+check("Unbound or radial motion has no closed ellipse",orbitEllipse({...g,vy:2},host,1)===null&&orbitEllipse({...g,vy:0},host,1)===null);
+check("Orbit visualization flags a predicted contact",orbitEllipse({...g,vy:.1},host,1).collision===true);
+}
+console.log(count+" total regression tests");
