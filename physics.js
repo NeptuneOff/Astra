@@ -25,6 +25,7 @@ const orbit=(n,m,r,a,e,angle,c,host)=>{const d=a*(1-e),v=Math.sqrt(G*(host.m+m)*
 let b=[];
 if(name==="binary"){let d=.5,v=Math.sqrt(G*.8/(4*d));b=[body("A",.8,600000,-d,0,0,-v,"#ffbf6a"),body("B",.8,600000,d,0,0,v,"#b2d8ff")];b.push(body("Circumbinaire",3e-6,6371,3,0,0,Math.sqrt(G*1.6/3),"#72cbdc"))}
 else if(name==="earth"){let e=body("Terre",3.0034896e-6,6371,0,0,0,0,"#75b9ff");b=[e,orbit("Lune",3.694e-8,1737.4,.0025696,.0549,0,"#c6c3b6",e)]}
+else if(name==="sphimpact"){const a=body("Proto-Terre A",3e-6,6371,0,0,0,0,"#70b3ff"),c=body("Proto-Terre B",3e-6,6371,2.01*a.r,0,0,0,"#df8a63"),R=Math.cbrt(a.r**3+c.r**3),v=2.5*Math.sqrt(G*(a.m+c.m)/R);a.vx=v;c.vx=-v;b=[a,c]}
 else if(name==="collision"){b=[body("Terre A",3e-6,6371,-.00015,0,.0015,0,"#70b3ff"),body("Terre B",3e-6,6371,.00015,0,-.0015,0,"#df8a63")]}
 else if(name==="empty"){b=[]}
 else {let s=sun();b=[s];const p=[["Mercure",1.6601e-7,2439.7,.3871,.2056,1.3,"#a9a29a"],["Vénus",2.4478e-6,6051.8,.7233,.0068,2.1,"#e1ba7b"],["Terre",3.00349e-6,6371,1,.0167,.25,"#70b3ff"],["Mars",3.227e-7,3389.5,1.5237,.0934,4.2,"#d87855"],["Jupiter",.0009546,69911,5.203,.0489,.8,"#d9b393"],["Saturne",.0002858,58232,9.537,.0565,3.8,"#e9cd91"],["Uranus",.00004366,25362,19.19,.0472,5.3,"#88d7d4"],["Neptune",.00005151,24622,30.07,.0086,2.9,"#5579dc"]];for(const q of p)b.push(orbit(...q,s));if(name==="inner")b=b.slice(0,5)}
