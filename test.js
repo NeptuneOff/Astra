@@ -507,3 +507,14 @@ const e=f.energyComponents();check("SPH energy reservoirs sum to total energy",M
 check("SPH energy reservoirs have physical signs",e.gravity<0&&e.kinetic>0&&e.thermal>0&&e.compression>=0);
 }
 console.log(count+" total regression tests");
+
+{
+const S=require("./sph-world.js"),Enc=require("./encounter.js"),f=S.scene("fluidimpact",32768,{seed:12345,variation:.35}),m=f.mass(),p=f.momentum();
+check("Maximum 32768-particle scenario builds valid transferable state",f.p.length===32768&&f.pack().byteLength===32768*80&&f.pack().every(Number.isFinite));
+const dt=f.step(1e-6),q=f.momentum();
+check("32768-particle SPH step preserves mass and linear momentum",dt>0&&f.pack().every(Number.isFinite)&&f.mass()===m&&Math.hypot(q.x-p.x,q.y-p.y)<1e-18);
+const v=S.validate({version:3,t:0,fluid:f.snapshot()});
+check("Maximum resolution save and restore validate",v.fluid.p.length===32768&&Enc.setup({count:32768}).n1+Enc.setup({count:32768}).n2===32768);
+let rejected=false;try{Enc.setup({count:32769})}catch{rejected=true}check("Reject particle population beyond expanded capacity",rejected);
+}
+console.log(count+" total regression tests");
