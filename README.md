@@ -1,6 +1,6 @@
-# ASTRA — Matière & gravité (v0.37.0)
+# ASTRA — Matière & gravité (v0.37.1)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0370)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0371)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
@@ -12,6 +12,10 @@ Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitan
 - Deux styles visuels du même moteur : matière continue (sprites circulaires superposés à bords doux) et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Grille gravitationnelle (v0.37.1)
+
+Activée par défaut, la grille se courbe selon le champ newtonien projeté de toute la population SPH, y compris les débris diffus. La matière est agrégée en cellules spatiales pour approximer le champ ; la déformation est bornée, réglable et purement graphique. Elle n'est pas une représentation de la relativité générale. La géométrie est mise en cache et actualisée à cadence limitée, ou lorsqu'un déplacement significatif de la caméra le nécessite. L'option de rendu économique réduit le nombre de cellules et de points de tracé.
 
 ## Architecture actuelle
 
