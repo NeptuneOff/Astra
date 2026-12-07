@@ -412,3 +412,17 @@ const snap=U.snapshot(new P.Engine([]),new Camera(),null,0);snap.fluid=f.snapsho
 const detached=U.validate(snap);check("Ordinary save validation still clones particle state",detached.fluid.p!==snap.fluid.p);
 }
 console.log(count+" total regression tests");
+
+{
+const S=require("./sph-world.js"),Session=require("./sph-session.js");
+for(const name of S.scenes){const f=S.scene(name,128);check("Pure SPH scenario "+name, f.p.length===(name==="empty"?0:128)&&f.p.every(p=>p.every(Number.isFinite)))}
+const w=new S.World().reset("fluidimpact",128),mass=w.fluid.mass(),mom=w.fluid.momentum(),before=w.snapshot();const a=w.advance(10,4);
+check("Pure SPH runtime evolves impact material",a.steps>0&&w.t>0&&JSON.stringify(w.snapshot().fluid)!==JSON.stringify(before.fluid));
+check("Pure SPH runtime conserves mass and momentum",Math.abs(w.fluid.mass()-mass)<1e-18&&Math.hypot(w.fluid.momentum().x-mom.x,w.fluid.momentum().y-mom.y)<1e-20);
+let rejected=false;try{S.validate({...w.snapshot(),bodies:[{}]})}catch{rejected=true}check("Pure SPH runtime rejects rigid-body saves",rejected);
+const restored=new S.World().restore(w.snapshot());check("Pure SPH snapshot roundtrip",JSON.stringify(restored.snapshot())===JSON.stringify(w.snapshot()));
+const handle=Session(S,Fluid,()=>0);const first=handle({id:1,type:"scene",scene:"fluidimpact",count:128});const next=handle({id:2,type:"advance",seconds:1,budget:2});check("Persistent pure SPH session transfers Float64 state",first.particles instanceof Float64Array&&next.particles.length===1280&&next.t>0&&next.diagnostics===first.diagnostics);
+const empty=handle({id:3,type:"scene",scene:"empty",count:128});check("Pure SPH empty scene clears all material",empty.particles.length===0);
+const add=handle({id:4,type:"add",body:{mass:1,radius:6371,count:128,x:0,y:0,vx:0,vy:0,iron:.32,water:.1}});check("Pure SPH placement creates only continuous material",add.particles.length===1280&&Math.abs(add.diagnostics.mass*332946-1)<1e-12);
+}
+console.log(count+" total regression tests");
