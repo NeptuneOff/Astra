@@ -16,7 +16,7 @@ function createReplay(){
  // Fixed batch schedule independent of animation-frame duration.
  class Run{
  constructor(start,days,chunk){if(![start,days,chunk].every(Number.isFinite)||start<0||days<1e-6||chunk<1e-6||days/chunk>100000||start+days===start||start+Math.min(days,chunk)===start)throw Error("Durée ou pas de lot invalide");this.start=start;this.days=days;this.chunk=chunk;this.done=0;this.pending=Math.min(days,chunk);this.finished=false;this.calls=0}
- advance(engine,budget,after){if(this.finished)return 0;const ask=this.pending;if(!(ask>0)){this.finished=true;return 0}const a=engine.advance(ask,budget);if(!(a.advanced>0)){this.finished=true;throw Error("Le moteur ne peut plus avancer")}after(a.advanced);this.calls++;this.done=Math.min(this.days,this.done+a.advanced);const left=this.days-this.done;this.pending=a.remaining>1e-12?a.remaining:Math.min(this.chunk,left);if(left<=Math.max(1e-12,Number.EPSILON*this.days*8)){this.done=this.days;this.finished=true}return a.advanced}
+ advance(engine,budget,after){if(this.finished)return 0;const ask=this.pending;if(!(ask>0)){this.finished=true;return 0}const a=engine.advance(ask,budget);if(!(a.advanced>0)){this.finished=true;throw Error("Le moteur ne peut plus avancer")}after(a.advanced);this.calls++;this.done=Math.min(this.days,this.done+a.advanced);const left=this.days-this.done,eps=Math.max(1e-12,Number.EPSILON*this.days*8);this.pending=a.remaining>1e-12?a.remaining:left>=this.chunk-eps?this.chunk:Math.max(0,left);if(left<=eps){this.done=this.days;this.finished=true}return a.advanced}
  }
  return {Replay,Run,MAX_BYTES,MAX_FRAMES,INTERVAL}
 }
