@@ -100,7 +100,8 @@ removeIndices(hits){if(!hits.size)return;const removed=new Set([...hits.values()
 crossKick(cloud,dt){for(const a of this.p)for(const b of cloud){const dx=b[2]-a[1],dy=b[3]-a[2],soft=Math.max(.4*a[6],b[1]),f=G*dt/Math.pow(dx*dx+dy*dy+soft*soft,1.5);a[3]+=f*b[0]*dx;a[4]+=f*b[0]*dy;b[4]-=f*a[0]*dx;b[5]-=f*a[0]*dy}}
 crossEnergy(cloud){let E=0;for(const a of this.p)for(const b of cloud)E-=G*a[0]*b[0]/Math.hypot(b[2]-a[1],b[3]-a[2],Math.max(.4*a[6],b[1]));return E}
 drift(dt){this.cache=null;for(const p of this.p){p[1]+=p[3]*dt;p[2]+=p[4]*dt}}
-energy(bodies=[]){if(!this.p.length)return 0;const theta=this.p.length<=256?0:.45,c=this.geometry(theta),rho=c.rho;let E=c.grav.get(theta).stats.E;for(let i=0;i<this.p.length;i++){const a=this.p[i];const q=Math.max(1,rho[i]/a[7]),cold=a[8]*(Math.log(q)+1/q-1);E+=a[0]*(.5*(a[3]**2+a[4]**2)+a[5]+cold);for(const b of bodies)E-=G*a[0]*b.m/Math.hypot(a[1]-b.x,a[2]-b.y,Math.max(b.r,a[6]*.4))}return E}
+energy(bodies=[]){return this.energyComponents(bodies).total}
+energyComponents(bodies=[]){if(!this.p.length)return {total:0,gravity:0,kinetic:0,thermal:0,compression:0};const theta=this.p.length<=256?0:.45,c=this.geometry(theta),rho=c.rho;let E=c.grav.get(theta).stats.E,gravity=E,kinetic=0,thermal=0,compression=0;for(let i=0;i<this.p.length;i++){const a=this.p[i],q=Math.max(1,rho[i]/a[7]),cold=a[8]*(Math.log(q)+1/q-1),k=.5*(a[3]**2+a[4]**2);kinetic+=a[0]*k;thermal+=a[0]*a[5];compression+=a[0]*cold;E+=a[0]*(k+a[5]+cold);for(const b of bodies){const v=G*a[0]*b.m/Math.hypot(a[1]-b.x,a[2]-b.y,Math.max(b.r,a[6]*.4));E-=v;gravity-=v}}return {total:E,gravity,kinetic,thermal,compression}}
 }
 return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity}
 }
