@@ -1,23 +1,24 @@
 "use strict";
 function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
- const base=Session(W,F,clock),world=base.world;let gpu=null,unavailable=null,choice="cpu",testedN=0,detail="CPU Float64",requested="auto",gpuMs=0,cpuMs=0,verified=false;
+ const base=Session(W,F,clock),world=base.world;let gpu=null,unavailable=null,choice="cpu",testedN=0,detail="CPU Float64",requested="auto",gpuMs=0,cpuMs=0,verified=false,perStepMs=0;
  function stats(d){return {...d,backend:choice,backendDetail:detail,gpuMs,cpuMs,gpuAvailable:!!gpu,verified}}
- function disable(reason){gpu?.dispose();gpu=null;unavailable=String(reason.message||reason);choice="cpu";detail=unavailable+" · CPU Float64"}
+ function disable(reason){try{gpu?.dispose()}catch{}gpu=null;verified=false;unavailable=String(reason.message||reason);choice="cpu";detail=unavailable+" · CPU Float64"}
+ function deadline(p,ms,onLate){let timedOut=false,timer;return Promise.race([Promise.resolve(p).then(v=>{if(timedOut)onLate?.(v);return v}),new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;reject(Error("Délai WebGPU dépassé"))},ms)})]).finally(()=>clearTimeout(timer))}
  async function initialize(){if(gpu||unavailable)return;try{
-  gpu=await GPU.create();const f=W.scene("fluidimpact",128,{seed:123,variation:.2}),p=f.snapshot().p,trial=await gpu.advance(p,1e-5,1);
+  gpu=await deadline(GPU.create(),8000,g=>g.dispose());const f=W.scene("fluidimpact",128,{seed:123,variation:.2}),p=f.snapshot().p,trial=await deadline(gpu.advance(p,1e-5,1),5000);
   f.kick([],trial.days/2);f.drift(trial.days);f.kick([],trial.days/2);
   const s=GPU.pack(p);let pos=0,vel=0,heat=0;for(let i=0;i<p.length;i++){const a=f.p[i],b=trial.p[i];pos=Math.max(pos,Math.hypot(a[1]-b[1],a[2]-b[2])/s.L);vel=Math.max(vel,Math.hypot(a[3]-b[3],a[4]-b[4])/s.V);heat=Math.max(heat,Math.abs(a[5]-b[5])/(s.V*s.V))}
   if(pos>1e-5||vel>2e-4||heat>2e-4)throw Error("Autotest GPU hors tolérance");
   verified=true;detail="WebGPU validé par comparaison CPU";
  }catch(e){disable(e)}}
  function acceptable(p,q){let px=0,py=0,bx=0,by=0,scale=0;for(let i=0;i<p.length;i++){const a=p[i],b=q[i],m=a[0];px+=m*a[3];py+=m*a[4];bx+=m*b[3];by+=m*b[4];scale+=m*(Math.hypot(a[3],a[4])+Math.hypot(b[3],b[4]))}return Math.hypot(px-bx,py-by)<=1e-4*Math.max(1e-20,scale)}
- async function gpuAdvance(d,budget){const p=world.fluid.p,start=clock(),r=await gpu.advance(p,d.seconds/86400,budget);gpuMs=clock()-start;if(!acceptable(p,r.p))throw Error("Contrôle d'impulsion GPU hors tolérance");return r}
+ async function gpuAdvance(d,budget){const p=world.fluid.p,start=clock(),r=await deadline(gpu.advance(p,d.seconds/86400,budget),5000);gpuMs=clock()-start;perStepMs=gpuMs/Math.max(1,r.steps);if(!acceptable(p,r.p))throw Error("Contrôle d'impulsion GPU hors tolérance");return r}
  function commit(r,d){world.fluid.p=r.p;world.fluid.cache=null;world.fluid.verlet=null;world.t+=r.days;choice="gpu";detail=gpu.name+" · SPH Float32 normalisé";return stats(base.result(d,{steps:r.steps,advanced:r.days*86400,limited:r.days*86400<d.seconds-1e-5,ms:gpuMs}))}
  return async function handle(d){
   const pref=["auto","cpu","gpu"].includes(d.backend)?d.backend:"auto";if(pref!==requested){requested=pref;testedN=0}
   if(d.type!=="advance"){testedN=0;choice="cpu";detail=unavailable?unavailable+" · CPU Float64":"CPU Float64 · GPU au lancement";return stats(base(d))}
-  const n=world.fluid.p.length;if(pref==="cpu"||!n){choice="cpu";detail="CPU Float64";return stats(base(d))}
-  await initialize();if(!gpu){choice="cpu";return stats(base(d))}
+  const n=world.fluid.p.length;if(!Number.isFinite(d.seconds)||d.seconds<=0||d.seconds>1e8)throw Error("Durée invalide");if(pref==="cpu"||!n){choice="cpu";detail="CPU Float64";return stats(base(d))}
+  await initialize();if(!gpu){choice="cpu";detail=unavailable+" · CPU Float64";return stats(base(d))}if(pref==="auto"&&gpu.software){choice="cpu";detail="Adaptateur logiciel · CPU Float64";return stats(base(d))}
   try{
    if(pref==="auto"&&(testedN!==n)){// Compare single full physical steps from the identical checkpoint.
     const start=clock(),trial=await gpuAdvance(d,1),trialMs=Math.max(.1,clock()-start),copy=new F.Fluid();copy.restore(world.fluid.snapshot());const cpuStart=clock(),dt=copy.limit([],d.seconds/86400);copy.kick([],dt/2);copy.drift(dt);copy.kick([],dt/2);cpuMs=Math.max(.1,clock()-cpuStart);
@@ -25,7 +26,7 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
     if(choice==="gpu")return commit(trial,d);
     world.fluid=copy;world.t+=dt;detail="CPU Float64 · plus rapide sur cette scène";return stats(base.result(d,{steps:1,advanced:dt*86400,limited:dt*86400<d.seconds-1e-5,ms:cpuMs}))
    }
-   if(pref==="gpu"||choice==="gpu"){const budget=Math.max(1,Math.min(8,Math.trunc(d.budget)||1,Math.floor(45/Math.max(1,gpuMs))));return commit(await gpuAdvance(d,budget),d)}
+   if(pref==="gpu"||choice==="gpu"){const budget=Math.max(1,Math.min(8,Math.trunc(d.budget)||1,Math.floor(45/Math.max(1,perStepMs))));return commit(await gpuAdvance(d,budget),d)}
    choice="cpu";detail="CPU Float64 · sélection automatique";return stats(base(d))
   }catch(e){disable(e);return stats(base(d))}
  }
