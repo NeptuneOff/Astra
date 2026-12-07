@@ -35,8 +35,8 @@ function createGravityGrid(P){
  function mesh(p,cam,w,h,strength=1,eco=false,worldSpacing=0){
   const src=strength>0?sources(p,cam,w,h,eco?8:12,true):[],target=eco?72:54,raw=target/cam.s,base=10**Math.floor(Math.log10(raw)),spacing=(worldSpacing>0?worldSpacing:[base,base*2,base*5,base*10].reduce((a,b)=>Math.abs(Math.log(b/raw))<Math.abs(Math.log(a/raw))?b:a))*cam.s;
   const c=Math.cos(cam.angle),s=Math.sin(cam.angle),phaseX=((w/2-cam.x*cam.s)%spacing+spacing)%spacing,phaseY=((h/2+cam.y*cam.s)%spacing+spacing)%spacing;
-  const prepared=prepareWarp(src,cam.s,spacing,strength),extent=Math.hypot(w,h),x0=w/2-extent,y0=h/2-extent,x1=w/2+extent,y1=h/2+extent,margin=spacing*2,step=spacing/(eco?4:8),lines=[];
-  const rotated=Math.abs(cam.angle)>1e-10,l=rotated?x0:-margin,r=rotated?x1:w+margin,b=rotated?y0:-margin,t=rotated?y1:h+margin;
+  const prepared=prepareWarp(src,cam.s,spacing,strength),margin=spacing*2,step=spacing/(eco?4:8),lines=[];
+  const hw=(Math.abs(c)*w+Math.abs(s)*h)/2+margin,hh=(Math.abs(s)*w+Math.abs(c)*h)/2+margin,l=w/2-hw,r=w/2+hw,b=h/2-hh,t=h/2+hh;
   const project=(x,y)=>{const dx=x-w/2,dy=y-h/2,xx=w/2+dx*c-dy*s,yy=h/2+dx*s+dy*c;return warp(xx,yy,src,cam.s,spacing,strength,prepared)};
   // Integer lattice indices: both axes share exactly the same deformed intersection.
   const sub=eco?4:8,minX=Math.floor((l-phaseX)/spacing)*sub,maxX=Math.ceil((r-phaseX)/step),minY=Math.floor((b-phaseY)/spacing)*sub,maxY=Math.ceil((t-phaseY)/step),nx=maxX-minX+1,ny=maxY-minY+1,vertices=new Float32Array(nx*ny*2),seen=new Uint8Array(nx*ny);
