@@ -395,7 +395,7 @@ const Enc=require("./encounter.js"),q=Enc.setup({mass:1,radius:6371,ratio:.25,im
 check("Custom impact preserves requested masses, radii and particle count",Math.abs(b.m/a.m-.25)<1e-14&&Math.abs(a.r*P.AU/1000-6371)<1e-9&&Math.abs(b.r*P.AU/1000-4000)<1e-9&&q.n1+q.n2===2048);
 check("Custom impact starts barycentrically at specified velocity and offset",Math.hypot(a.m*a.x+b.m*b.x,a.m*a.y+b.m*b.y)<1e-20&&Math.abs(a.m*a.vx+b.m*b.vx)<1e-20&&Math.abs((a.vx-b.vx)*P.AU/P.DAY/1000-20)<1e-10&&Math.abs((b.y-a.y)/(a.r+b.r)-.7)<1e-12);
 check("Custom impact starts without initial geometric overlap",Math.hypot(b.x-a.x,b.y-a.y)>a.r+b.r&&a.vx>b.vx);
-let rejected=false;try{Enc.setup({count:32769})}catch{rejected=true}check("Custom impact rejects invalid resolution",rejected);
+let rejected=false;try{Enc.setup({count:65537})}catch{rejected=true}check("Custom impact rejects invalid resolution",rejected);
 }
 console.log(count+" total regression tests");
 
