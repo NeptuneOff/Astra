@@ -125,3 +125,9 @@ Priorités restantes : SPH asynchrone et fragments résolus, couplage thermique,
 - Cinéma : export vidéo natif de la scène, 24/30/60 FPS demandés, WebM ou MP4 selon support. Pas d'audio ni de rendu hors ligne déterministe.
 - Validation : 153 assertions, tests navigateur du Worker et de l'export vidéo. Les résultats exacts sont disponibles dans Actions.
 - Les limites physiques des modèles SPH, EOS et de relativité, ainsi que la limite de 200 corps massifs interactifs, restent inchangées. Le GPU n'a pas encore été validé sur matériel compatible.
+
+## v0.29.0
+
+- Moteur interactif : Worker optionnel avec lot unique en vol, rejet d'états obsolètes, arrêt à la pause et repli local. Reste : optimisation des transferts et du rendu pour des milliers de corps et validation de charge.
+- Relativité : géodésiques équatoriales massives et nulles de Kerr, spin signé, ISCO, orbites photoniques, capture. Reste : dynamique relativiste N-corps, métriques variables, accrétion Kerr, jets et coalescence.
+- Validation : 160 assertions numériques ; tests Chromium étendus. GPU toujours non validé faute d'adaptateur compatible dans la CI.
