@@ -11,11 +11,16 @@ function seedDisk(f,n,mass,inner,outer,rotation=1,host=0,stiffness=1,random=null
  f.cache=null;f.verlet=null;const rho=f.density();for(let i=start;i<f.p.length;i++)f.p[i][7]=rho[i]
 }
 function recenter(f){let m=0,x=0,y=0,vx=0,vy=0;for(const p of f.p){m+=p[0];x+=p[0]*p[1];y+=p[0]*p[2];vx+=p[0]*p[3];vy+=p[0]*p[4]}if(m)for(const p of f.p){p[1]-=x/m;p[2]-=y/m;p[3]-=vx/m;p[4]-=vy/m}f.cache=null;f.verlet=null}
+// Match the circular relative velocity to the actual extended-body force.
+function circular(a,b){let m=0,M=0,x=0,y=0,X=0,Y=0,fx=0,fy=0;for(const p of a){m+=p[0];x+=p[0]*p[1];y+=p[0]*p[2]}for(const p of b){M+=p[0];X+=p[0]*p[1];Y+=p[0]*p[2]}x/=m;y/=m;X/=M;Y/=M;const dx=X-x,dy=Y-y,r=Math.hypot(dx,dy);if(!(r>0))throw Error("Centres orbitaux confondus");
+ for(const p of a)for(const q of b){const u=q[1]-p[1],v=q[2]-p[2],soft=.2*(p[6]+q[6]),d2=u*u+v*v+soft*soft,k=G*p[0]*q[0]/(d2*Math.sqrt(d2));fx+=k*u;fy+=k*v}
+ const speed=Math.sqrt(Math.max(0,(fx*dx+fy*dy)*(1/m+1/M)));if(!(speed>0))throw Error("Orbite circulaire impossible");return {speed,r,dx,dy,m,M}
+}
 function scene(name,n=1024,options={}){
  if(!scenes.includes(name)||!Number.isInteger(n)||n<128||n>F.MAX)throw Error("Scénario ou résolution invalide");
  const {seed,variation}=settings(options),random=rng(seed),f=new F.Fluid(),add=(m,r,x,y,vx,vy,count,core=.32)=>f.add({m,r,x,y,vx,vy},count,core,null,true,random,variation);
  if(name==="fluidimpact"||name==="fluidcustom"){const q=E.setup({...options,...(name==="fluidimpact"&&variation?{speed:10*(1+(random()-.5)*.12*variation),offset:.42+(random()-.5)*.16*variation}:{}),count:n});f.add(q.a,q.n1,.32,null,true,random,variation);f.add(q.b,q.n2,.3,null,true,random,variation)}
- else if(name==="fluidtide"||name==="fluidbinary"){const tide=name==="fluidtide",m1=ME*(tide?8:1),m2=ME*(tide?.05:.6),r1=R*(tide?1.8:1),r2=R*(tide?.35:.85),d=(r1+r2)*(tide?1.9:4),v=Math.sqrt(G*(m1+m2)/d)*(tide?.65:1)*(1+(variation?(random()-.5)*.08*variation:0)),n1=Math.round(n*.72),f2=m2/(m1+m2);add(m1,r1,-d*f2,0,0,-v*f2,n1);add(m2,r2,d*(1-f2),0,tide?-.25*v:0,v*(1-f2),n-n1,.15)}
+ else if(name==="fluidtide"||name==="fluidbinary"){const tide=name==="fluidtide",m1=ME*(tide?8:1),m2=ME*(tide?.05:.6),r1=R*(tide?1.8:1),r2=R*(tide?.35:.85),d=(r1+r2)*(tide?1.9:4),v=Math.sqrt(G*(m1+m2)/d)*(tide?.65:1)*(1+(variation?(random()-.5)*.08*variation:0)),n1=Math.round(n*.72),f2=m2/(m1+m2);add(m1,r1,-d*f2,0,0,-v*f2,n1);add(m2,r2,d*(1-f2),0,tide?-.25*v:0,v*(1-f2),n-n1,.15);if(!tide){const q=circular(f.p.slice(0,n1),f.p.slice(n1));for(let i=0;i<f.p.length;i++)f.p[i][4]+=(q.speed-v)*(i<n1?-f2:1-f2)}}
  else if(name==="fluidmoon"){const n1=Math.round(n*.7);add(ME,R,0,0,0,0,n1);seedDisk(f,n-n1,.025*ME,2*R,6*R,1,ME,1,random,variation)}
  else if(name==="fluidcollapse"){seedDisk(f,n,ME,0,5*R,.35,0,.7,random,variation)}
  recenter(f);return f
@@ -26,12 +31,12 @@ class World{
  reset(name,n,options={}){const f=scene(name,n,options);Object.assign(this,settings(options));this.fluid=f;this.t=0;this.initial=f.energy();this.lastMetrics=null;return this}
  restore(raw){const d=validate(raw);this.fluid.restore(d.fluid);this.t=d.t;this.seed=d.seed;this.variation=d.variation;this.initial=this.fluid.energy();this.lastMetrics=null;return this}
  snapshot(){return {version:3,t:this.t,seed:this.seed,variation:this.variation,fluid:this.fluid.snapshot()}}
- add(o){const {mass,radius,count,x,y,vx,vy,iron,water}=o;if(![mass,radius,count,x,y,vx,vy,iron,water].every(Number.isFinite)||mass<=0||mass>100||radius<1||radius>100000||!Number.isInteger(count)||count<32||iron<0||water<0||iron+water>1)throw Error("Paramètres de matière invalides");const f=this.fluid;f.add({m:mass*ME,r:radius*1000/AU,x,y,vx,vy},count,iron,{iron,water,rock:1-iron-water},true);this.initial=f.energy();this.lastMetrics=null}
+ add(o){const {mass,radius,count,x,y,vx,vy,iron,water}=o;if(![mass,radius,count,x,y,vx,vy,iron,water].every(Number.isFinite)||mass<=0||mass>100||radius<1||radius>100000||!Number.isInteger(count)||count<32||iron<0||water<0||iron+water>1)throw Error("Paramètres de matière invalides");const f=this.fluid;if(o.orbit){const host=f.clusters(true,true).find(q=>q.bound);if(!host)throw Error("Aucun agrégat lié pour cette orbite");const rr=radius*1000/AU,d=Math.hypot(x-host.x,y-host.y),roche=2.44*rr*Math.cbrt(host.m/(mass*ME));if(d<=Math.max(host.r+rr,roche))throw Error("Orbite trop proche : collision ou marées probables. Éloigner le corps ou utiliser le vecteur manuel.");const added=new F.Fluid();added.add({m:mass*ME,r:rr,x,y,vx:0,vy:0},count,iron,{iron,water,rock:1-iron-water},true);if(f.p.length+count>F.MAX)throw Error("Capacité SPH atteinte");const q=circular(host.members.map(i=>f.p[i]),added.p);for(const p of added.p){p[3]+=host.vx-q.dy/q.r*q.speed;p[4]+=host.vy+q.dx/q.r*q.speed}f.p.push(...added.p);f.cache=null;f.verlet=null}else f.add({m:mass*ME,r:radius*1000/AU,x,y,vx,vy},count,iron,{iron,water,rock:1-iron-water},true);this.initial=f.energy();this.lastMetrics=null}
  refine(){const q=this.fluid.refine();if(q.added){this.initial=this.fluid.energy();this.lastMetrics=null}return q}
  advance(seconds,budget=8,clock=()=>0){if(!Number.isFinite(seconds)||seconds<=0||seconds>1e8)throw Error("Durée invalide");let left=seconds/DAY,steps=0,t0=clock();while(left>1e-12&&steps<budget){const dt=this.fluid.limit([],left);if(!Number.isFinite(dt)||dt<=1e-12)break;this.fluid.kick([],dt/2);this.fluid.drift(dt);this.fluid.kick([],dt/2);this.t+=dt;left-=dt;steps++;if(clock()-t0>=55)break}return {steps,advanced:seconds-left*DAY,limited:left*DAY>1e-5,ms:clock()-t0}}
  metrics(){const f=this.fluid,energy=f.energy(),groups=f.clusters().filter(q=>q.count>=4).slice(0,40);return {mass:f.mass(),energy,drift:this.initial?(energy-this.initial)/Math.abs(this.initial):0,groups,builds:f.neighbourBuilds,reuses:f.neighbourReuses,stats:f.stats||null}}
 }
-return {World,scene,validate,kinds,scenes,rng,settings}
+return {World,scene,validate,kinds,scenes,rng,settings,circular}
 }
 if(typeof module!=="undefined")module.exports=createSPHWorld(require("./physics.js"),require("./fluid.js"),require("./encounter.js"));
 if(typeof window!=="undefined")window.AstraSPHWorld=createSPHWorld(window.AstraPhysics,window.AstraFluid,window.AstraEncounter);
