@@ -40,7 +40,7 @@ class AggregateTracker{
   for(let j=0;j<groups.length;j++){
    const g=groups[j],overlap=new Map();
    for(const i of g.members){if(i>=this.owner.length)continue;const k=this.owner[i];if(k>=0)overlap.set(k,(overlap.get(k)||0)+p[i][0])}
-   for(const [k,m] of overlap){const old=this.previous[k],score=m/Math.max(old.m,g.m,1e-100);if(score>=.5)matches.push({k,j,score,m})}
+   for(const [k,m] of overlap){const old=this.previous[k],score=m/Math.max(old.m,g.m,1e-100);if(score>.5)matches.push({k,j,score,m})}
   }
   matches.sort((a,b)=>b.score-a.score||b.m-a.m||a.k-b.k||a.j-b.j);
   const used=new Set(),byGroup=new Map();for(const q of matches){if(used.has(q.k)||byGroup.has(q.j))continue;used.add(q.k);byGroup.set(q.j,this.previous[q.k])}
