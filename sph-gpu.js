@@ -2,7 +2,7 @@
 function createSPHGPU(P,F){
 const WG=64;
 const SHADER=`
-struct Params { n:u32, side:u32, pad1:u32, pad2:u32 }
+struct Params { n:u32, side:u32, coarse:u32, pad2:u32 }
 struct Particle { pos:vec2<f32>, vel:vec2<f32>, mass:f32, h:f32, u:f32, rho0:f32, cs2:f32, pad:f32 }
 struct Force { a:vec2<f32>, du:f32, limit:f32 }
 @group(0) @binding(0) var<storage,read_write> state:array<Particle>;
@@ -51,6 +51,27 @@ fn density(@builtin(global_invocation_id) id:vec3<u32>){
  let ra=max(sum,1e-30);let ta=0.4*a.u/ra;let pa=a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta;
  let sound=sqrt(a.cs2+0.56*a.u);rho[i]=vec4<f32>(ra,pa,ta,sound);limiters[i]=abs(div)/(abs(div)+abs(curl)+1e-4*ra*sound/a.h);
 }
+// A symmetric two-level gravity grid: near cell pairs are exact; distant
+// cells exchange monopole forces at their centres of mass. Every member
+// receives its cell's far acceleration, conserving pair torque and momentum
+// up to Float32 roundoff.
+const COARSE_OFFSET:u32=16384u;
+fn coarseCell(p:vec2<f32>)->vec2<i32>{let side=i32(params.coarse);return clamp(vec2<i32>(floor((p+vec2<f32>(2.0))*f32(side)*0.25)),vec2<i32>(0),vec2<i32>(side-1));}
+fn coarseIndex(c:vec2<i32>)->u32{return u32(c.y)*params.coarse+u32(c.x);}
+fn coarseCoord(i:u32)->vec2<i32>{return vec2<i32>(i32(i%params.coarse),i32(i/params.coarse));}
+fn cellCenter(i:u32)->vec2<f32>{return gravities[params.n+3u*i];}
+fn cellData(i:u32)->vec2<f32>{return gravities[params.n+3u*i+1u];}
+fn nearCell(a:vec2<i32>,b:vec2<i32>)->bool{let d=abs(a-b);return max(d.x,d.y)<=5;}
+@compute @workgroup_size(64)
+fn clearCoarse(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i<params.coarse*params.coarse){atomicStore(&heads[COARSE_OFFSET+i],0xffffffffu);}}
+@compute @workgroup_size(64)
+fn buildCoarse(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.n){return;}let c=coarseIndex(coarseCell(state[i].pos));links[params.n+i]=atomicExchange(&heads[COARSE_OFFSET+c],i);}
+@compute @workgroup_size(64)
+fn summarizeCoarse(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.coarse*params.coarse){return;}var m=0.0;var h=0.0;var center=vec2<f32>(0.0);for(var j=atomicLoad(&heads[COARSE_OFFSET+i]);j!=0xffffffffu;j=links[params.n+j]){let p=state[j];m+=p.mass;h+=p.mass*p.h;center+=p.mass*p.pos;}if(m>0.0){center/=m;h/=m;}gravities[params.n+3u*i]=center;gravities[params.n+3u*i+1u]=vec2<f32>(m,h);}
+@compute @workgroup_size(64)
+fn farCoarse(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;let count=params.coarse*params.coarse;if(i>=count){return;}let data=cellData(i);var a=vec2<f32>(0.0);if(data.x>0.0){let center=cellCenter(i);let c=coarseCoord(i);for(var j=0u;j<count;j++){let b=cellData(j);if(b.x<=0.0||nearCell(c,coarseCoord(j))){continue;}let d=cellCenter(j)-center;let soft=0.2*(data.y+b.y);let inv=inverseSqrt(dot(d,d)+soft*soft);a+=b.x*inv*inv*inv*d;}}gravities[params.n+3u*i+2u]=a;}
+@compute @workgroup_size(64)
+fn nearCoarse(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.n){return;}let a=state[i];let c=coarseCell(a.pos);let last=i32(params.coarse)-1;var g=gravities[params.n+3u*coarseIndex(c)+2u];for(var y=max(0,c.y-5);y<=min(last,c.y+5);y++){for(var x=max(0,c.x-5);x<=min(last,c.x+5);x++){let k=coarseIndex(vec2<i32>(x,y));for(var j=atomicLoad(&heads[COARSE_OFFSET+k]);j!=0xffffffffu;j=links[params.n+j]){if(j==i){continue;}let b=state[j];let d=b.pos-a.pos;let soft=0.2*(a.h+b.h);let inv=inverseSqrt(dot(d,d)+soft*soft);g+=b.mass*inv*inv*inv*d;}}}gravities[i]=g;}
 @compute @workgroup_size(64)
 fn gravityPass(@builtin(global_invocation_id) id:vec3<u32>,@builtin(local_invocation_index) lane:u32){
  let i=id.x;let valid=i<params.n;let idx=min(i,params.n-1u);let a=state[idx];var grav=vec2<f32>(0.0);
@@ -133,18 +154,18 @@ async function create(gpu=globalThis.navigator?.gpu){
  try{
  const mod=device.createShaderModule({code:SHADER});if(mod.getCompilationInfo){const info=await mod.getCompilationInfo(),errors=info.messages.filter(x=>x.type==="error");if(errors.length)throw Error(errors.map(x=>x.message).join("; "))}
  const U=GPUBufferUsage,visibility=GPUShaderStage.COMPUTE,layout=device.createBindGroupLayout({entries:[0,1,2,3,4,5,6,7,8].map(binding=>({binding,visibility,buffer:{type:binding===4?"uniform":"storage"}}))}),pipelineLayout=device.createPipelineLayout({bindGroupLayouts:[layout]});
- const pipelines={};for(const entryPoint of ["clearGrid","buildGrid","density","gravityPass","refreshPressure","shear","acceleration","timestep","drift","kick","finish"])pipelines[entryPoint]=await device.createComputePipelineAsync({layout:pipelineLayout,compute:{module:mod,entryPoint}});
+ const pipelines={};for(const entryPoint of ["clearGrid","buildGrid","density","gravityPass","clearCoarse","buildCoarse","summarizeCoarse","farCoarse","nearCoarse","refreshPressure","shear","acceleration","timestep","drift","kick","finish"])pipelines[entryPoint]=await device.createComputePipelineAsync({layout:pipelineLayout,compute:{module:mod,entryPoint}});
  function clear(){if(slot){for(const b of slot.buffers)b.destroy();slot=null}}
- function ensure(n){if(slot?.n===n)return slot;clear();const buffers=[],buf=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};const state=buf(n*40,U.STORAGE|U.COPY_DST|U.COPY_SRC),rho=buf(n*16,U.STORAGE),force=buf(n*16,U.STORAGE),time=buf(16,U.STORAGE|U.COPY_DST|U.COPY_SRC),param=buf(16,U.UNIFORM|U.COPY_DST),read=buf(n*40+16,U.MAP_READ|U.COPY_DST),heads=buf(128*128*4,U.STORAGE),links=buf(n*4,U.STORAGE),gravities=buf(n*8,U.STORAGE),limiters=buf(n*4,U.STORAGE);const group=device.createBindGroup({layout,entries:[state,rho,force,time,param,heads,links,gravities,limiters].map((buffer,binding)=>({binding,resource:{buffer}}))});return slot={n,buffers,state,time,read,group,param}}
- async function advance(p,days,budget=1){if(dead)throw Error("GPU perdu");const s=pack(p),n=p.length,b=ensure(n),normalized=days/s.T;if(!Number.isFinite(normalized)||normalized<=0||normalized>1e20)throw Error("Pas GPU invalide");
- device.queue.writeBuffer(b.param,0,new Uint32Array([n,s.side,0,0]));device.queue.writeBuffer(b.state,0,s.state);device.queue.writeBuffer(b.time,0,new Float32Array([normalized,0,0,0]));const enc=device.createCommandEncoder();
- const pass=enc.beginComputePass();pass.setBindGroup(0,b.group);function dispatch(entry){pass.setPipeline(pipelines[entry]);pass.dispatchWorkgroups(entry==="timestep"||entry==="finish"?1:entry==="clearGrid"?Math.ceil(s.side*s.side/WG):Math.ceil(n/WG))}
- function geometry(){for(const entry of ["clearGrid","buildGrid","density","gravityPass"])dispatch(entry)}
+ function ensure(n){if(slot?.n===n)return slot;clear();const buffers=[],buf=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};const state=buf(n*40,U.STORAGE|U.COPY_DST|U.COPY_SRC),rho=buf(n*16,U.STORAGE),force=buf(n*16,U.STORAGE),time=buf(16,U.STORAGE|U.COPY_DST|U.COPY_SRC),param=buf(16,U.UNIFORM|U.COPY_DST),read=buf(n*40+16,U.MAP_READ|U.COPY_DST),heads=buf((128*128+64*64)*4,U.STORAGE),links=buf(n*8,U.STORAGE),gravities=buf((n+3*64*64)*8,U.STORAGE),limiters=buf(n*4,U.STORAGE);const group=device.createBindGroup({layout,entries:[state,rho,force,time,param,heads,links,gravities,limiters].map((buffer,binding)=>({binding,resource:{buffer}}))});return slot={n,buffers,state,time,read,group,param}}
+ async function advance(p,days,budget=1,gravityMode="auto"){if(dead)throw Error("GPU perdu");const s=pack(p),n=p.length,b=ensure(n),normalized=days/s.T;if(!Number.isFinite(normalized)||normalized<=0||normalized>1e20)throw Error("Pas GPU invalide");
+ const coarse=gravityMode==="cells"||(gravityMode==="auto"&&n>=8192)?64:0;device.queue.writeBuffer(b.param,0,new Uint32Array([n,s.side,coarse,0]));device.queue.writeBuffer(b.state,0,s.state);device.queue.writeBuffer(b.time,0,new Float32Array([normalized,0,0,0]));const enc=device.createCommandEncoder();
+ const pass=enc.beginComputePass();pass.setBindGroup(0,b.group);function dispatch(entry){pass.setPipeline(pipelines[entry]);pass.dispatchWorkgroups(entry==="timestep"||entry==="finish"?1:entry==="clearGrid"?Math.ceil(s.side*s.side/WG):["clearCoarse","summarizeCoarse","farCoarse"].includes(entry)?Math.ceil(coarse*coarse/WG):Math.ceil(n/WG))}
+ function geometry(){for(const entry of ["clearGrid","buildGrid","density"])dispatch(entry);for(const entry of coarse?["clearCoarse","buildCoarse","summarizeCoarse","farCoarse","nearCoarse"]:["gravityPass"])dispatch(entry)}
  geometry();for(let i=0;i<budget;i++){if(i){dispatch("refreshPressure");dispatch("shear")}for(const entry of ["acceleration","timestep","drift"])dispatch(entry);geometry();for(const entry of ["acceleration","kick","finish"])dispatch(entry)}pass.end();
 
  enc.copyBufferToBuffer(b.state,0,b.read,0,n*40);enc.copyBufferToBuffer(b.time,0,b.read,n*40,16);device.queue.submit([enc.finish()]);await b.read.mapAsync(GPUMapMode.READ);let data;try{data=new Float32Array(b.read.getMappedRange().slice(0))}finally{b.read.unmap()}
  const elapsed=data[n*10+1]*s.T,steps=Math.round(data[n*10+3]);if(dead||!Number.isFinite(elapsed)||elapsed<=0||elapsed>days*(1+1e-5)||steps<1||steps>budget)throw Error("Résultat temporel GPU invalide");
- return {p:unpack(p,s,data,elapsed),days:elapsed,steps}
+ if(coarse){for(let i=0;i<n;i++)if(Math.abs(data[i*10])>=1.9||Math.abs(data[i*10+1])>=1.9)throw Error("Matière hors grille gravitationnelle GPU")}return {p:unpack(p,s,data,elapsed),days:elapsed,steps,gravity:coarse?"cells":"direct"}
  }
  return {advance,dispose(){clear();dead=true;device.destroy()},name:adapter.info?.description||adapter.info?.device||"WebGPU",software:!!adapter.info?.isFallbackAdapter||/swiftshader|llvmpipe|software/i.test(adapter.info?.description||"")}
  }catch(e){device.destroy();throw e}
