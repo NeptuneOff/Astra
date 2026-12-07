@@ -145,3 +145,15 @@ Dans **Matière et rotation → Structure hydrostatique (EOS)**, le solveur dét
 Domaine : corps différenciés sans gaz dans leur composition, jusqu'à dix masses terrestres. Pression de surface nulle, symétrie sphérique, pas de modèle de température, de convection, de rotation ou de transitions de phase haute pression. Le résultat terrestre de référence est d'environ 6 480 km et 425 GPa au centre ; il s'agit d'une prédiction de ce modèle simplifié, pas d'une donnée observée. La coupe radiale est une représentation 2D d'un corps sphérique physique.
 
 La suite comporte 147 assertions de régression (replay, reproductibilité depuis un état initial commun, EOS, convergence et conservation de masse). Les parcours Chromium couvrent le replay, le partage JSON, les branches, les expériences à durée fixe et l'application du rayon hydrostatique.
+
+## v0.26.0 — Moteur partagé et expériences asynchrones
+
+`world.js` centralise les collisions et l'évolution thermique, stellaire et des surfaces, ainsi que l'intégration des traceurs. Le calcul à durée fixe dans le panneau Replay utilise par défaut `world-worker.js` lorsque les Web Workers sont disponibles. La caméra reste manipulable ; les modifications physiques sont verrouillées pendant l'expérience. Le bouton Interrompre conserve le dernier état reçu. En cas d'erreur du Worker, relancer en décochant le mode isolé pour utiliser le moteur local. Le mode de calcul effectivement utilisé est affiché.
+
+La cadence des messages Worker ne modifie pas le découpage physique des lots. Les tests comparent des exécutions depuis un état commun, vérifient la reprise sur une frontière de lot et les collisions SPH en mode Worker. La simulation interactive ordinaire reste sur le fil principal : ce n'est pas encore un moteur temps réel entièrement asynchrone.
+
+## v0.27.0 — Export vidéo
+
+Dans Réglages, choisir 24, 30 ou 60 FPS puis **Enregistrer une vidéo**. L'enregistrement natif du canvas inclut les objets, effets et mouvements de caméra, mais pas les panneaux HTML ni l'audio. Le bouton REC permet de terminer et télécharger la vidéo (WebM ou MP4 selon les codecs disponibles). Durée maximale de cinq minutes, plafond de 300 Mo ; fréquence effective dépendante du navigateur et du rendu. Une caméra cinématique peut être lancée pendant l'enregistrement. Le navigateur doit prendre en charge MediaRecorder et captureStream.
+
+Validation numérique : 153 assertions. Les parcours Chromium couvrent le Worker, le mode local et l'export vidéo. Voir les résultats de la révision concernée dans Actions. WebGPU reste à valider sur matériel compatible.
