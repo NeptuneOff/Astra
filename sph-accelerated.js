@@ -11,9 +11,12 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
   if(pos>1e-5||vel>2e-4||heat>2e-4)throw Error("Autotest GPU hors tolérance");
   verified=true;detail="WebGPU validé par comparaison CPU";
  }catch(e){disable(e)}}
- function acceptable(p,q){let px=0,py=0,bx=0,by=0,scale=0;for(let i=0;i<p.length;i++){const a=p[i],b=q[i],m=a[0];px+=m*a[3];py+=m*a[4];bx+=m*b[3];by+=m*b[4];scale+=m*(Math.hypot(a[3],a[4])+Math.hypot(b[3],b[4]))}return Math.hypot(px-bx,py-by)<=1e-4*Math.max(1e-20,scale)}
+ function acceptable(p,q){let px=0,py=0,bx=0,by=0,scale=0,mass=0,x=0,y=0,X=0,Y=0;for(let i=0;i<p.length;i++){const a=p[i],b=q[i],m=a[0];mass+=m;x+=m*a[1];y+=m*a[2];X+=m*b[1];Y+=m*b[2];px+=m*a[3];py+=m*a[4];bx+=m*b[3];by+=m*b[4];scale+=m*(Math.hypot(a[3],a[4])+Math.hypot(b[3],b[4]))}if(Math.hypot(px-bx,py-by)>1e-4*Math.max(1e-20,scale))return false;
+ x/=mass;y/=mass;X/=mass;Y/=mass;let L=0,B=0,S=0;for(let i=0;i<p.length;i++){const a=p[i],b=q[i],m=a[0],l=m*((a[1]-x)*(a[4]-py/mass)-(a[2]-y)*(a[3]-px/mass)),k=m*((b[1]-X)*(b[4]-by/mass)-(b[2]-Y)*(b[3]-bx/mass));L+=l;B+=k;S+=Math.abs(l)+Math.abs(k)}return Math.abs(L-B)<=5e-4*Math.max(1e-20,S);
+ }
+
  async function gpuAdvance(d,budget){const p=world.fluid.p,start=clock(),r=await deadline(gpu.advance(p,d.seconds/86400,budget),5000);gpuMs=clock()-start;perStepMs=gpuMs/Math.max(1,r.steps);if(!acceptable(p,r.p))throw Error("Contrôle d'impulsion GPU hors tolérance");return r}
- function commit(r,d){world.fluid.p=r.p;world.fluid.cache=null;world.fluid.verlet=null;world.t+=r.days;choice="gpu";detail=gpu.name+" · SPH Float32 normalisé";return stats(base.result(d,{steps:r.steps,advanced:r.days*86400,limited:r.days*86400<d.seconds-1e-5,ms:gpuMs}))}
+ function commit(r,d){world.fluid.p=r.p;world.fluid.cache=null;world.fluid.verlet=null;world.t+=r.days;choice="gpu";detail=gpu.name+" · SPH Float32 normalisé";return stats(base.result(d,{steps:r.steps,advanced:r.days*86400,limited:r.days*86400<d.seconds-1e-5,ms:gpuMs},null,800))}
  return async function handle(d){
   const pref=["auto","cpu","gpu"].includes(d.backend)?d.backend:"auto";if(pref!==requested){requested=pref;testedN=0}
   if(d.type!=="advance"){testedN=0;choice="cpu";detail=unavailable?unavailable+" · CPU Float64":"CPU Float64 · GPU au lancement";return stats(base(d))}
