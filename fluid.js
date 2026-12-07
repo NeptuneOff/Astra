@@ -27,7 +27,7 @@ function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.l
 class Fluid{
 constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0}
 clear(){this.p=[];this.cache=null;this.verlet=null}
-restore(d){this.p=validate(d).p;this.cache=null;this.verlet=null}
+restore(d,owned=false){this.p=owned?d.p:validate(d).p;this.cache=null;this.verlet=null}
 snapshot(){return {p:this.p.map(p=>p.slice())}}
 pack(){const data=new Float64Array(this.p.length*10);for(let i=0;i<this.p.length;i++)data.set(this.p[i],i*10);return data}
 
