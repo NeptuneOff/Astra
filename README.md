@@ -123,3 +123,9 @@ Le périmètre est celui d'un sandbox 2D jouable avec des modèles de niveaux di
 - **Régression** : 124 assertions numériques, notamment intégration de collision SPH, coefficient J₂ analytique et comparaison d'une prédiction avec une intégration directe à découpage temporel identique. Les tests Chromium incluent ces nouveaux parcours. Voir les résultats dans GitHub Actions.
 
 Les nouveaux effets sont désactivés par défaut (sauf le scénario de démonstration SPH). Le solveur SPH embarqué est synchrone et borné à 600 sous-pas par impact admissible ; il peut provoquer une brève charge de calcul. Il ne s'agit pas encore d'une hydrodynamique multi-astres continue. Le test WebGPU sur matériel compatible reste à réaliser.
+
+## v0.23.0 — Caméra cinématique
+
+Le bouton **Cinéma** ouvre un panneau de composition non modal. Déplacer la caméra, zoomer ou cadrer un astre, puis enregistrer jusqu'à 30 vues. Chaque transition vers un nouveau point dure de 0,25 à 60 secondes. Les positions sont interpolées avec accélération/décélération, les zooms en espace logarithmique et les angles sur le trajet le plus court. Prévisualisation, réorganisation, suppression, lecture/pause et déplacement dans la séquence sont disponibles. La manipulation manuelle reprend la main ; les séquences sont conservées dans les sauvegardes et liens de partage. Le temps physique reste indépendant (ce n'est pas un replay déterministe de l'univers).
+
+Suite numérique : 129 assertions. Le test Chromium inclut la capture de deux points, la lecture et la restauration de la séquence.
