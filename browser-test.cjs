@@ -85,7 +85,7 @@ const assert=require("node:assert/strict");
   await page.locator("#pauseCam").click();await page.waitForFunction(()=>document.querySelector("#liveWorkerStatus").textContent.includes("Worker actif"));await page.locator("#pauseCam").click();
   await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
   console.log("Massive particle scenarios, saves, promotion and Worker passed");
-  await page.locator("#scenario").selectOption("fluidimpact");
+  await page.locator("#fluidResolution").selectOption("1024");await page.locator("#scenario").selectOption("fluidimpact");
   assert.match(await page.locator("#telemetry").textContent(),/Particules SPH1024/);
   await page.locator("#stepCam").click();assert.match(await page.locator("#telemetry").textContent(),/Masse SPH/);
   await page.locator("#save").click();await page.locator("#scenario").selectOption("empty");await page.locator("#load").click();
@@ -95,6 +95,14 @@ const assert=require("node:assert/strict");
   await page.locator("#fluidCount").fill("128");await page.locator("#fluidConvert").click();assert.match(await page.locator("#telemetry").textContent(),/Particules SPH128/);
   await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
   console.log("Continuous SPH main-world scenarios, conversion, saves and Worker passed");
+  await page.locator("#scenario").selectOption("collision");assert.equal(await page.locator("#fxFluidAuto").isChecked(),true);
+  for(let i=0;i<20;i++){await page.locator("#stepCam").click();if((await page.locator("#telemetry").textContent()).includes("Particules SPH1536"))break}
+  assert.match(await page.locator("#telemetry").textContent(),/Particules SPH1536/);assert.match(await page.locator("#events").textContent(),/résolution automatique/);
+  await page.locator("#fluidFocusCam").click();assert.match(await page.locator("#targetMode").textContent(),/Structure SPH dominante/);
+  await page.locator("#fluidResolution").selectOption("4096");await page.locator("#scenario").selectOption("fluidimpact");assert.match(await page.locator("#telemetry").textContent(),/Particules SPH4096/);
+  await page.locator("#scenario").selectOption("earth");
+  console.log("Automatic material resolution and high resolution scene passed");
+
 
 
 
