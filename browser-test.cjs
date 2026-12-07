@@ -58,6 +58,10 @@ const assert=require("node:assert/strict");
   await page.locator("#replayClose").click();await page.locator("#scenario").selectOption("inner");
   await page.locator("#settingsOpen").click();await page.locator("#shareUniverse").click();await page.waitForFunction(()=>document.querySelector("#shareLink").value.includes("#astra="));const share=await page.locator("#shareLink").inputValue();await page.locator("#settingsClose").click();
   const shared=await browser.newPage({viewport:{width:1280,height:800}});shared.on("pageerror",e=>errors.push(String(e)));await shared.goto(share);await shared.locator("#objects button").first().waitFor();assert.equal(await shared.locator("#objects button").count(),5);await shared.close();
+  await page.locator("#settingsOpen").click();await page.locator("#videoFPS").selectOption("24");await page.locator("#videoStart").click();await page.locator("#videoStop").waitFor();await page.waitForTimeout(600);
+  const videoDownload=page.waitForEvent("download");await page.locator("#videoStop").click();const vd=await videoDownload;assert.match(vd.suggestedFilename(),/^astra-\d+\.(webm|mp4)$/);const videoPath=await vd.path();assert.ok(require("node:fs").statSync(videoPath).size>100);await page.locator("#videoStop").waitFor({state:"hidden"});
+  console.log("Canvas video export passed");
+
   const gpuResult=await page.evaluate(async()=>{if(!navigator.gpu)return "unsupported";const adapter=await navigator.gpu.requestAdapter();if(!adapter)return "no-adapter";const p=[{x:-1,y:0,vx:0,vy:-.3,m:.5,group:-1},{x:1,y:0,vx:0,vy:.3,m:.5,group:1}];const g=await window.AstraGPU.create(p,{dt:.006,soft:.025});try{const q=await g.step();if(!Array.from(q.state).every(Number.isFinite)||q.state[0]<=-1)throw Error("GPU integration incorrect");return "computed"}finally{g.dispose()}});console.log("WebGPU validation: "+gpuResult);
   await page.screenshot({path:"astra-desktop.png"});
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
