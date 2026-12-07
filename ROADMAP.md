@@ -131,3 +131,12 @@ Priorités restantes : SPH asynchrone et fragments résolus, couplage thermique,
 - Moteur interactif : Worker optionnel avec lot unique en vol, rejet d'états obsolètes, arrêt à la pause et repli local. Reste : optimisation des transferts et du rendu pour des milliers de corps et validation de charge.
 - Relativité : géodésiques équatoriales massives et nulles de Kerr, spin signé, ISCO, orbites photoniques, capture. Reste : dynamique relativiste N-corps, métriques variables, accrétion Kerr, jets et coalescence.
 - Validation : 160 assertions numériques ; tests Chromium étendus. GPU toujours non validé faute d'adaptateur compatible dans la CI.
+
+## Nouvelle priorité — particules et formation de systèmes (v0.31)
+
+1. Population massive couplée aux astres : première version disponible, 1 024 agrégats, collisions mixtes, accrétion et conversion en astres.
+2. Passage à l'échelle : arbre gravitationnel avec contrôle d'erreur, broad phase spatiale pour les collisions, pas hiérarchiques, buffers compacts et Worker persistant ; benchmark 10 000 à 100 000 particules avant toute promesse de débit.
+3. Collisions : seuils Q* dépendant du matériau, taille et vitesse, distribution de fragments, modèle de hit-and-run, bilan chaleur/rotation et tests de convergence.
+4. Hydrodynamique : SPH auto-gravitant intégré au monde, équations d'état et dissipation des chocs, interactions fluide–planétésimaux et remontée en agrégats résolus.
+5. Formation : disque de gaz et poussières, traînée et migration, accrétion et fragmentation, effondrement, formation de planètes/lunes/anneaux ; validation sur scénarios de référence et échelles de temps physiques.
+6. UX : création/peinture de populations, histogrammes de masse, diagnostic de croissance, performances et export de données. Le reste des laboratoires devient secondaire à ce chantier.
