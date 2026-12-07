@@ -367,3 +367,14 @@ const hot=new Fluid.Fluid();hot.restore(a.snapshot());for(const p of hot.p)p[5]=
 check("Hot unbound matter is not labeled a bound aggregate",hot.clusters()[0].bound===false);
 }
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid(),R=4e-5,m=3e-6;f.add({m,r:R,x:0,y:0,vx:.002,vy:.003,matter:{spin:1}},512,.32,null,true);
+for(let i=0;i<32;i++)f.p[i][5]=.5*f.p[i][8];
+const before=f.momentum(),mass=f.mass(),n=f.p.length,mat=f.p.filter(q=>q[9]===0).reduce((s,p)=>s+p[0],0),q=f.refine();
+check("Shock refinement subdivides a bounded local population",q.added>0&&q.added<=n/8&&f.p.length===n+q.added&&q.error<=.02);
+check("Particle refinement conserves total and material mass",Math.abs(f.mass()-mass)<1e-18&&Math.abs(f.p.filter(q=>q[9]===0).reduce((s,p)=>s+p[0],0)-mat)<1e-18);
+const after=f.momentum();check("Particle refinement conserves linear and angular momentum",Math.hypot(after.x-before.x,after.y-before.y)<1e-20&&Math.abs(after.L-before.L)<1e-22);
+const snap=f.snapshot();check("Refined particles survive save roundtrip",JSON.stringify(Fluid.validate(snap))===JSON.stringify(snap));
+}
+console.log(count+" total regression tests");
