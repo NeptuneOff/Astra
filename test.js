@@ -454,3 +454,13 @@ let rejected=false;try{S.scene("fluidimpact",256,{seed:-1,variation:1})}catch{re
 const g=new Fluid.Fluid();g.add({m:3e-6,r:4e-5,x:0,y:0,vx:0,vy:0},256,.32);g.geometry(0);const buffer=g.geometryBuffer,kernel=g.kernelBuffer;g.drift(1e-7);g.geometry(0);check("SPH scratch buffers reused after drift",g.geometryBuffer===buffer&&g.kernelBuffer===kernel&&g.density().every((v,i)=>Math.abs(v-g.cache.rho[i])<=1e-12*Math.abs(v)));
 }
 console.log(count+" total regression tests");
+
+{
+const GPU=require("./sph-gpu.js"),S=require("./sph-world.js"),f=S.scene("fluidimpact",128,{seed:7,variation:.35}),p=f.snapshot().p,s=GPU.pack(p),restored=GPU.unpack(p,s,s.state,0);
+check("GPU normalized packing preserves immutable material fields",restored.every((q,i)=>[0,6,7,8,9].every(k=>q[k]===p[i][k])));
+check("GPU Float32 roundtrip stays within normalized precision",restored.every((q,i)=>Math.hypot(q[1]-p[i][1],q[2]-p[i][2])<s.L*1e-6&&Math.hypot(q[3]-p[i][3],q[4]-p[i][4])<s.V*1e-6));
+const shifted=p.map(q=>{const a=q.slice();a[1]+=20;a[2]-=10;a[3]+=.3;a[4]-=.1;return a}),u=GPU.pack(shifted);
+check("GPU normalization handles distant coordinates and bulk velocity",u.state.every((v,i)=>Math.abs(v-s.state[i])<1e-5*Math.max(1,Math.abs(s.state[i]))));
+check("GPU shader includes all SPH integration stages",["density","acceleration","timestep","drift","kick","finish"].every(name=>GPU.SHADER.includes("fn "+name+"(")));
+}
+console.log(count+" total regression tests");
