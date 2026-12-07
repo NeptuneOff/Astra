@@ -1,0 +1,19 @@
+"use strict";
+function createSPHSession(World,F,clock=()=>performance.now()){
+ const world=new World.World();let diagnostics=null,lastDiag=-Infinity;
+ return function handle(d){
+  let advance=null,refinement=null;
+  switch(d.type){
+   case "scene":world.reset(d.scene,d.count,d.options);break;
+   case "restore":world.restore(d.snapshot);break;
+   case "add":world.add(d.body);break;
+   case "refine":refinement=world.refine();break;
+   case "advance":advance=world.advance(d.seconds,Math.max(1,Math.min(32,Math.trunc(d.budget)||8)),clock);break;
+   default:throw Error("Commande inconnue");
+  }
+  const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=250){diagnostics=world.metrics();lastDiag=now}
+  return {id:d.id,ok:true,t:world.t,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,now-lastDiag),advance,refinement}
+ }
+}
+if(typeof module!=="undefined")module.exports=createSPHSession;
+if(typeof window!=="undefined")window.AstraSPHSession=createSPHSession;
