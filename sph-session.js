@@ -13,7 +13,7 @@ function createSPHSession(World,F,clock=()=>performance.now()){
   }
   return result(d,advance,refinement)
  }
- function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=diagnosticInterval){diagnostics=world.metrics();diagnosticMs=clock()-now;lastDiag=clock()}
+ function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=Math.max(diagnosticInterval,Math.min(2000,diagnosticMs*8))){diagnostics=world.metrics();diagnosticMs=clock()-now;lastDiag=clock()}
   return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,clock()-lastDiag),diagnosticMs,advance,refinement}
  }
  handle.world=world;handle.result=result;return handle;
