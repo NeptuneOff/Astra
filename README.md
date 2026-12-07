@@ -1,4 +1,30 @@
-# ASTRA — Orbital Laboratory
+# ASTRA — Matière & gravité (v0.37.0)
+
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0370)**
+
+Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
+
+## Utilisation actuelle
+
+- Impact de Théia au démarrage (1 024 particules, en pause), collisions personnalisées, destruction par marées, disque de débris, effondrement gravitationnel, binaire et univers vide.
+- Résolution initiale de 512 à 8 192 particules ; masse, rayon, composition et vitesse configurables pour chaque nouvel ensemble de matière.
+- Molette : zoom ; glisser : déplacer la caméra ; clic : sélectionner un agrégat ; Espace : lecture/pause ; F : suivi ; Home : vue globale.
+- Deux styles visuels du même moteur : matière continue (sprites circulaires superposés à bords doux) et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
+- Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
+- Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Architecture actuelle
+
+`sph-world.js` définit le runtime exclusivement SPH ; `sph-session.js` conserve l'état du moteur, `sph-worker.js` déporte les calculs, et `sph-render.js` affiche directement les buffers Float64 transférés, sans reconstruire chaque particule en objet JavaScript côté interface. Le fond et les sprites circulaires sont précalculés, les particules hors champ ne sont pas dessinées et la qualité du canvas peut s'adapter au coût graphique. Les diagnostics d'agrégats sont rafraîchis au plus toutes les 250 ms pendant l'évolution. Les coefficients géométriques de gradient SPH et de viscosité sont mis en cache et réutilisés tant que la géométrie ne change pas.
+
+Tests : `node test.js` (232 assertions), `node browser-test.cjs` après installation de Playwright. [Rapport CI validé](https://github.com/NeptuneOff/Astra/actions/runs/47816941478).
+
+Limites : modèle planaire, EOS effective pour fer/roche/glace, gravité approximée par arbre, plafond de 8 192 particules, calcul CPU. Les étoiles, le gaz et les trous noirs ne sont pas actuellement disponibles dans cette interface entièrement SPH ; un modèle hydrodynamique approprié reste nécessaire. Les candidats satellites sont des diagnostics approximatifs, pas une validation de la formation naturelle d'une lune. Les couleurs ne sont pas photoréalistes. WebGPU SPH non implémenté.
+
+## Historique des versions (v0.1 à v0.35)
+
+Les sections suivantes documentent les anciennes fonctionnalités et ne décrivent pas toutes l'interface actuelle.
+
 
 Un sandbox astronomique 2D indépendant, inspiré par la liberté de manipulation d'Universe Sandbox. Direction artistique : terminal scientifique rétro, grille, étoiles pixelisées, trajectoires persistantes et HUD.
 
