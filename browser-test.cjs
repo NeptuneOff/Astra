@@ -67,6 +67,19 @@ const assert=require("node:assert/strict");
   await page.locator("#pauseCam").click();assert.equal(await page.locator("#pauseCam").getAttribute("aria-label"),"Reprendre");
   await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
   console.log("Interactive physics Worker passed");
+  await page.locator("#scenario").selectOption("masscollapse");
+  assert.match(await page.locator("#telemetry").textContent(),/Particules massives256/);
+  await page.locator("#stepCam").click();assert.match(await page.locator("#telemetry").textContent(),/Masse particulaire/);
+  await page.locator("#save").click();await page.locator("#scenario").selectOption("inner");await page.locator("#load").click();
+  assert.match(await page.locator("#telemetry").textContent(),/Masse particulaire/);
+  const matterDetails=page.locator("details").filter({has:page.locator("#cloudPromote")});await matterDetails.evaluate(e=>e.open=true);
+  await page.locator("#cloudPromote").click();assert.match(await page.locator("#cloudStatus").textContent(),/converti/);
+  await page.locator("#scenario").selectOption("massdisk");assert.match(await page.locator("#telemetry").textContent(),/Particules massives256/);
+  await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").check();await page.locator("#settingsClose").click();
+  await page.locator("#pauseCam").click();await page.waitForFunction(()=>document.querySelector("#liveWorkerStatus").textContent.includes("Worker actif"));await page.locator("#pauseCam").click();
+  await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
+  console.log("Massive particle scenarios, saves, promotion and Worker passed");
+
 
 
   const gpuResult=await page.evaluate(async()=>{if(!navigator.gpu)return "unsupported";const adapter=await navigator.gpu.requestAdapter();if(!adapter)return "no-adapter";const p=[{x:-1,y:0,vx:0,vy:-.3,m:.5,group:-1},{x:1,y:0,vx:0,vy:.3,m:.5,group:1}];const g=await window.AstraGPU.create(p,{dt:.006,soft:.025});try{const q=await g.step();if(!Array.from(q.state).every(Number.isFinite)||q.state[0]<=-1)throw Error("GPU integration incorrect");return "computed"}finally{g.dispose()}});console.log("WebGPU validation: "+gpuResult);
