@@ -1,6 +1,6 @@
-# ASTRA — Matière & gravité (v0.45.0)
+# ASTRA — Matière & gravité (v0.46.0)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0450)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0460)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
@@ -12,6 +12,14 @@ Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitan
 - Trois styles visuels du même moteur : surface continue WebGL2, sprites circulaires doux et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Expériences et chimie (v0.46.0)
+
+Treize simulations natives dont six nouvelles : impact rasant, impact frontal, anneau auto-gravitant, système triple hiérarchique, rupture centrifuge et formation de sulfures. Bibliothèque filtrable par nom et catégorie.
+
+Neuf matériaux, dont deux nouveaux produits chimiques FeS et NiS. Réactions expérimentales Fe + S → FeS et Ni + S → NiS, désactivées par défaut sauf dans l'expérience de sulfuration. Activation dans l'onglet Matière. Les paquets de matière doivent être voisins et dépasser un seuil thermique effectif. La conversion respecte les rapports molaires, conserve les masses élémentaires et l'impulsion, et ajoute l'enthalpie de formation standard au réservoir thermique. Les lots sont rejetés si la correction énergétique de discrétisation excède 25 % de la chaleur chimique. Sources thermochimiques : [NIST FeS](https://janaf.nist.gov/tables/Fe-023.html), [NIST NiS](https://janaf.nist.gov/tables/Ni-008.html).
+
+Ce modèle est une approximation cinétique par paquets SPH, pas une chimie d'équilibre, un diagramme de phases ou une simulation atomique. Seuil et cadence sont des paramètres numériques expérimentaux. La chimie s'exécute sur CPU après les lots physiques CPU ou GPU ; les produits utilisent le catalogue commun du moteur. Elle peut augmenter le nombre de particules par division conservative, dans les limites du plafond. Les compteurs et l'énergie chimique sont sauvegardés ; les sauvegardes antérieures restent lisibles. Un essai réel de 120 s simulées à 256 particules, graine 0, variation 0 a produit les deux composés (6 réactions, aucun lot refusé, dérive énergétique corrigée du terme chimique -8,55e-7). Les résultats de haute résolution et la cinétique restent non validés.
 
 ## Espace de travail (v0.45.0)
 

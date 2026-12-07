@@ -649,16 +649,35 @@ console.log(count+" total regression tests");
 
 {
 const P=require("./physics.js"),F=require("./fluid.js"),S=require("./sph-world.js"),Session=require("./sph-session.js"),GPU=require("./sph-gpu.js");
-const m=3e-6,f=new F.Fluid(),mix=Object.fromEntries(F.materials.map(q=>[q.key,1/7]));f.add({m,r:4e-5,x:0,y:0,vx:0,vy:0},256,.32,mix,true);
+const m=3e-6,f=new F.Fluid(),mix=Object.fromEntries(F.materials.map(q=>[q.key,1/F.materials.length]));f.add({m,r:4e-5,x:0,y:0,vx:0,vy:0},256,.32,mix,true);
 const mass=F.materials.map((_,k)=>f.p.filter(p=>p[9]===k).reduce((s,p)=>s+p[0],0));
-check("Seven material mass fractions conserved",mass.every(q=>Math.abs(q-m/7)<1e-18)&&Math.abs(f.mass()-m)<1e-18);
+check("All material mass fractions conserved",mass.every(q=>Math.abs(q-m/F.materials.length)<1e-18)&&Math.abs(f.mass()-m)<1e-18);
 check("New material IDs survive save/restore",JSON.stringify(F.validate(f.snapshot()))===JSON.stringify(f.snapshot()));
 check("Legacy material IDs stable",F.materials.slice(0,3).map(q=>q.key).join(",")==="iron,rock,water");
-const pack=GPU.pack(f.p);check("GPU coefficients match all seven material types",f.p.every((q,i)=>Math.abs(pack.state[i*10+9]-F.thermalCoeff(q[9]))<1e-7));
-const groups=f.clusters(true,true);check("Composition census is finite and closed",groups.every(g=>g.materials.length===7&&Math.abs(g.materials.reduce((a,b)=>a+b,0)-g.m)<1e-18));
+const pack=GPU.pack(f.p);check("GPU coefficients match all material types",f.p.every((q,i)=>Math.abs(pack.state[i*10+9]-F.thermalCoeff(q[9]))<1e-7));
+const groups=f.clusters(true,true);check("Composition census is finite and closed",groups.every(g=>g.materials.length===F.materials.length&&Math.abs(g.materials.reduce((a,b)=>a+b,0)-g.m)<1e-18));
 const before=f.momentum();const dt=f.step(1e-5);check("Mixed matter dynamics finite with conserved momentum",dt>0&&f.p.every(q=>q.every(Number.isFinite))&&Math.hypot(f.momentum().x-before.x,f.momentum().y-before.y)<1e-18);
 const handle=Session(S,F,()=>0);handle({id:1,type:"scene",scene:"empty",count:128});const r=handle({id:2,type:"add",body:{mass:.1,radius:1000,count:128,x:0,y:0,vx:0,vy:0,composition:{iron:.75,nickel:.25}}});
 check("New metal preset placement",r.diagnostics.groups[0].materials[3]>0&&Math.abs(r.diagnostics.mass*332946-.1)<1e-12);
 let rejected=false;try{handle({id:3,type:"add",body:{mass:.1,radius:1000,count:128,x:0,y:0,vx:0,vy:0,composition:{nickel:.8}}})}catch(e){rejected=true}check("Invalid mix rejected",rejected);
+}
+console.log(count+" total regression tests");
+
+{
+const P=require("./physics.js"),F=require("./fluid.js"),S=require("./sph-world.js"),GPU=require("./sph-gpu.js");
+const f=S.scene("fluidsulfide",256),inv=F.chemistryInventory(f.p),m=f.mass(),E=f.energy(),p=f.momentum(),r=F.react(f),after=F.chemistryInventory(f.p),q=f.momentum();
+check("Both chemical reactions produce compounds",r.events>0&&r.products.every(x=>x>0));
+check("Reaction mass conserved",Math.abs(f.mass()-m)<1e-20);
+check("Fe Ni S elemental masses conserved",Object.keys(inv.elements).every(k=>Math.abs(inv.elements[k]-after.elements[k])<1e-20));
+check("Reaction linear and angular momentum conserved",Math.hypot(q.x-p.x,q.y-p.y)<1e-20&&Math.abs(q.L-p.L)<1e-23);
+check("Reaction energy source accounted",Math.abs(f.energy()-E-r.heat)<1e-23);
+const cold=S.scene("fluidsulfide",128);cold.p.forEach(q=>q[5]=0);check("Cold contact does not react",F.react(cold).events===0);
+const w=new S.World().reset("fluidsulfide",256);for(let i=0;i<4;i++)w.advance(30,8);check("Active scenario produces both compounds",w.chemistry.events>0&&w.chemistry.products.every(x=>x>0));
+const saved=w.snapshot(),restored=new S.World().restore(saved);check("Chemistry persisted",JSON.stringify(saved.chemistry)===JSON.stringify(restored.snapshot().chemistry));check("Saved product material IDs preserved",restored.fluid.p.some(p=>p[9]===7)&&restored.fluid.p.some(p=>p[9]===8));
+const disabled=new S.World().reset("fluidsulfide",128);disabled.setChemistry(false);disabled.advance(30,8);check("Chemistry off honored",disabled.chemistry.events===0);
+const pack=GPU.pack(f.p);check("GPU supports product parameters",f.p.every((q,i)=>Math.abs(pack.state[i*10+9]-F.thermalCoeff(q[9]))<1e-7));
+const unequal=new F.Fluid(),warm=1e6/(P.AU/P.DAY)**2;unequal.p=[[1e-14,-1e-7,0,1e-5,0,warm,1e-6,1,1e-5,0],[1e-14,1e-7,0,-1e-5,0,warm,1e-6,1,1e-5,5]];const rho=unequal.density();unequal.p.forEach((p,i)=>p[7]=rho[i]);const inv0=F.chemistryInventory(unequal.p),e0=unequal.energy(),p0=unequal.momentum(),rx=F.react(unequal),inv1=F.chemistryInventory(unequal.p),p1=unequal.momentum();
+check("Unequal packet reaction preserves residual and elements",rx.events===1&&unequal.p.length===3&&unequal.p.some(p=>p[9]===5)&&Object.keys(inv0.elements).every(k=>Math.abs(inv0.elements[k]-inv1.elements[k])<1e-25)&&Math.abs(unequal.energy()-e0-rx.heat)<1e-30&&Math.hypot(p1.x-p0.x,p1.y-p0.y)<1e-25&&Math.abs(p1.L-p0.L)<1e-30);
+
 }
 console.log(count+" total regression tests");

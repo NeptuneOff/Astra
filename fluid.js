@@ -11,8 +11,55 @@ const materials=Object.freeze([
  {key:"nickel",name:"Nickel",rho:8908,stiffness:1.65,thermal:.55,color:"#a6afb9"},
  {key:"carbon",name:"Carbone",rho:2260,stiffness:.55,thermal:.35,color:"#8e83a4"},
  {key:"sulfur",name:"Soufre",rho:2070,stiffness:.30,thermal:.28,color:"#e4c45c"},
- {key:"silica",name:"Silice",rho:2650,stiffness:.70,thermal:.38,color:"#d7bb9c"}
+ {key:"silica",name:"Silice",rho:2650,stiffness:.70,thermal:.38,color:"#d7bb9c"},
+ {key:"fes",name:"Sulfure de fer (FeS)",rho:4610,stiffness:.82,thermal:.40,color:"#b78b49"},
+ {key:"nis",name:"Sulfure de nickel (NiS)",rho:5500,stiffness:.95,thermal:.42,color:"#899a65"}
 ].map(Object.freeze)),thermalCoeff=k=>materials[k].thermal,thermalSound2=(q)=>{const a=thermalCoeff(q[9]);return a*(1+a)*q[5]};
+
+// Experimental condensed-phase packet chemistry. The thermal reservoir is an
+// effective sensible-energy proxy, not a phase diagram. Standard formation
+// enthalpies: https://janaf.nist.gov/tables/Fe-023.html and /Ni-008.html.
+const chemistryRules=Object.freeze([
+ Object.freeze({a:0,b:5,product:7,ratio:32.06/55.845,heat:101671/.087905}),
+ Object.freeze({a:3,b:5,product:8,ratio:32.06/58.6934,heat:87864/.0907534})
+]),specificSI=(AU/DAY)**2,heatCapacity=[450,1000,4184,440,710,710,730,575,520];
+function chemistryTemperature(p){return 298.15+p[5]*specificSI/heatCapacity[p[9]]}
+function chemistryInventory(p){const masses=new Float64Array(materials.length);for(const q of p)masses[q[9]]+=q[0];const elements={iron:masses[0],nickel:masses[3],sulfur:masses[5]};for(const rule of chemistryRules){const m=masses[rule.product],metal=m/(1+rule.ratio);elements[rule.a===0?"iron":"nickel"]+=metal;elements.sulfur+=m-metal}return {masses:Array.from(masses),elements}}
+function react(f,maxEvents=32){
+ const p=f.p,n=p.length,report={events:0,products:[0,0],heat:0,rejected:false};if(n<2||!p.some(q=>q[9]===5)||!p.some(q=>q[9]===0||q[9]===3))return report;
+ const eligible=new Uint8Array(n);for(let i=0;i<n;i++)if([0,3,5].includes(p[i][9]))eligible[i]=chemistryTemperature(p[i])>=650?1:0;
+ const nearest=new Array(n);pairs(tree(p),p,(i,j,dx,dy,r,h)=>{if(!eligible[i]||!eligible[j]||r>.85*h)return;const a=p[i][9],b=p[j][9],rule=chemistryRules.find(q=>(q.a===a&&q.b===b)||(q.a===b&&q.b===a));if(!rule)return;const metal=a===rule.a?i:j,sulfur=metal===i?j:i,d=r/h,old=nearest[metal];if(!old||d<old.d||(d===old.d&&sulfur<old.sulfur))nearest[metal]={metal,sulfur,rule,d}});const candidates=nearest.filter(Boolean);
+ if(!candidates.length)return report;
+ candidates.sort((a,b)=>a.d-b.d||a.metal-b.metal||a.sulfur-b.sulfur);
+ const used=new Uint8Array(n),next=p.slice(),products=[];let heat=0;
+ const rho=f.density();
+ function product(q,m,rule,index){const a=q.slice();a[0]=m;a[8]*=materials[rule.product].stiffness/materials[q[9]].stiffness;a[9]=rule.product;
+  // Match stored elastic energy at the instantaneous density when stiffness changes.
+  const old=Math.max(1,rho[index]/q[7]),cold=q[8]*(Math.log(old)+1/old-1);
+  if(cold>0){const target=cold/a[8],fn=x=>x+Math.exp(-x)-1;let lo=0,hi=Math.max(1,target+1);for(let i=0;i<42;i++){const mid=(lo+hi)/2;if(fn(mid)>target)hi=mid;else lo=mid}a[7]=Math.max(1e-30,rho[index]*Math.exp(-(lo+hi)/2))}
+  return a
+ }
+ for(const {metal,sulfur,rule} of candidates){if(report.events>=maxEvents)break;if(used[metal]||used[sulfur])continue;const a=p[metal],b=p[sulfur],am=Math.min(a[0],b[0]/rule.ratio),bm=am*rule.ratio;
+  const ar=Math.max(0,a[0]-am),br=Math.max(0,b[0]-bm),tol=1e-12*Math.max(a[0],b[0]),splitA=ar>tol,splitB=br>tol;
+  // No arbitrarily tiny fragments. A limiting reactant is exhausted; the
+  // excess stays in place. Skip extreme packet ratios rather than lose mass.
+  if((splitA&&ar<a[0]*.05)||(splitB&&br<b[0]*.05)||am<a[0]*.05||bm<b[0]*.05||next.length+Number(splitA)+Number(splitB)>MAX)continue;
+  const pa=product(a,splitA?am:a[0],rule,metal),pb=product(b,splitB?bm:b[0],rule,sulfur);
+  if(splitA){const residual=a.slice();residual[0]=ar;next[metal]=residual;next.push(pa)}else next[metal]=pa;
+  if(splitB){const residual=b.slice();residual[0]=br;next[sulfur]=residual;next.push(pb)}else next[sulfur]=pb;
+  const mass=pa[0]+pb[0],q=mass*rule.heat/specificSI;pa[5]+=q/mass;pb[5]+=q/mass;products.push(pa,pb);heat+=q;
+  report.products[rule.product-7]+=mass;report.events++;used[metal]=used[sulfur]=1
+ }
+ if(!report.events)return report;
+ // Positions, velocities and total mass at every site are unchanged. Splits
+ // introduce a softened self-pair and alter elastic energy. Measure the
+ // discretization error explicitly, correct only product heat, or reject.
+ const before=f.energy();f.p=next;f.cache=null;f.verlet=null;const after=f.energy(),correction=before+heat-after,pm=products.reduce((s,q)=>s+q[0],0),du=correction/pm;
+ if(!Number.isFinite(du)||Math.abs(correction)>.25*heat||products.some(q=>q[5]+du<0)){f.p=p;f.cache=null;f.verlet=null;return {events:0,products:[0,0],heat:0,rejected:true}}
+ for(const q of products)q[5]+=du;
+ report.heat=heat;return report
+}
+
 function validate(d){if(!d)return {p:[]};if(!Array.isArray(d.p)||d.p.length>MAX||d.p.some(p=>!Array.isArray(p)||p.length!==10||!p.every(Number.isFinite)||p[0]<=0||p[5]<0||p[6]<=0||p[7]<=0||p[8]<=0||!Number.isInteger(p[9])||p[9]<0||p[9]>=materials.length))throw Error("État SPH invalide");return {p:d.p.map(p=>p.slice())}}
 function W(r,h){let q=r/h;return q>=2?0:10/(7*PI*h*h)*(q<1?1-1.5*q*q+.75*q*q*q:.25*(2-q)**3)}
 function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q:-.75*(2-q)**2)}
@@ -115,7 +162,7 @@ drift(dt){this.cache=null;for(const p of this.p){p[1]+=p[3]*dt;p[2]+=p[4]*dt}}
 energy(bodies=[]){return this.energyComponents(bodies).total}
 energyComponents(bodies=[]){if(!this.p.length)return {total:0,gravity:0,kinetic:0,thermal:0,compression:0};const theta=this.p.length<=256?0:.45,c=this.geometry(theta),rho=c.rho;let E=c.grav.get(theta).stats.E,gravity=E,kinetic=0,thermal=0,compression=0;for(let i=0;i<this.p.length;i++){const a=this.p[i],q=Math.max(1,rho[i]/a[7]),cold=a[8]*(Math.log(q)+1/q-1),k=.5*(a[3]**2+a[4]**2);kinetic+=a[0]*k;thermal+=a[0]*a[5];compression+=a[0]*cold;E+=a[0]*(k+a[5]+cold);for(const b of bodies){const v=G*a[0]*b.m/Math.hypot(a[1]-b.x,a[2]-b.y,Math.max(b.r,a[6]*.4));E-=v;gravity-=v}}return {total:E,gravity,kinetic,thermal,compression}}
 }
-return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials}
+return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials,chemistryRules,chemistryTemperature,chemistryInventory,react}
 }
 if(typeof module!=="undefined")module.exports=createFluid(require("./physics.js"));
 if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics);

@@ -9,6 +9,7 @@ function createSPHSession(World,F,clock=()=>performance.now()){
    case "add":world.add(d.body);break;
    case "refine":refinement=world.refine();break;
    case "editAggregate":edit=world.editAggregate(d.body);break;
+   case "chemistry":world.setChemistry(d.enabled);break;
    case "advance":advance=world.advance(d.seconds,Math.max(1,Math.min(32,Math.trunc(d.budget)||8)),clock);break;
    default:throw Error("Commande inconnue");
   }
@@ -25,8 +26,8 @@ function createSPHSession(World,F,clock=()=>performance.now()){
   for(let i=0;i<p.length;i++){const g=out[owner[i]];if(!g)continue;const q=p[i];g.r=Math.max(g.r,Math.hypot(q[1]-g.x,q[2]-g.y)+q[6])}
   return out.filter(g=>g.m>0)
  }
- function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=Math.max(diagnosticInterval,Math.min(2000,diagnosticMs*8))){diagnostics=world.metrics();diagnosticMs=clock()-now;lastDiag=clock()}
-  return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,particles:world.fluid.pack(),diagnostics,kinematics:kinematics(),diagnosticAge:Math.max(0,clock()-lastDiag),diagnosticMs,advance,refinement}
+ function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||diagnostics.chemistry?.events!==world.chemistry.events||diagnostics.chemistry?.rejected!==world.chemistry.rejected||now-lastDiag>=Math.max(diagnosticInterval,Math.min(2000,diagnosticMs*8))){diagnostics=world.metrics();diagnosticMs=clock()-now;lastDiag=clock()}
+  return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,chemistry:{...world.chemistry,products:world.chemistry.products.slice()},particles:world.fluid.pack(),diagnostics,kinematics:kinematics(),diagnosticAge:Math.max(0,clock()-lastDiag),diagnosticMs,advance,refinement}
  }
  handle.world=world;handle.result=result;return handle;
 }
