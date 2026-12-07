@@ -1,6 +1,6 @@
 "use strict";
 self.window=self;
-importScripts("physics.js","climate.js","sandbox.js","matter.js","impacts.js","astro.js","surface.js","dynamics.js","planet.js","diagnostics.js","materials.js","particles.js","hydro.js","coupling.js","stellar.js","atmosphere.js","orbital.js","geology.js","replay.js","accretion.js","fluid.js","world.js");
+importScripts("physics.js?v=0321","climate.js?v=0321","sandbox.js?v=0321","matter.js?v=0321","impacts.js?v=0321","astro.js?v=0321","surface.js?v=0321","dynamics.js?v=0321","planet.js?v=0321","diagnostics.js?v=0321","materials.js?v=0321","particles.js?v=0321","hydro.js?v=0321","coupling.js?v=0321","stellar.js?v=0321","atmosphere.js?v=0321","orbital.js?v=0321","geology.js?v=0321","replay.js?v=0321","accretion.js?v=0321","fluid.js?v=0321","world.js?v=0321");
 let world=null,run=null;
 self.onmessage=e=>{try{
  const d=e.data;
