@@ -144,3 +144,7 @@ Priorités restantes : SPH asynchrone et fragments résolus, couplage thermique,
 ## v0.32 — Priorité absolue : corps planétaires déformables
 
 SPH continu désormais dans le moteur principal, sans création prédéfinie de fragments : planètes résolues en matière, noyau et manteau, pression, viscosité, chaleur, gravité et interaction réciproque avec les autres populations. Scénarios de Théia et de destruction par marées. Plafond 2 048 particules. Prochaines étapes prioritaires : accélération spatiale/GPU du SPH et de la gravité, intégration conservative plus précise, relaxation hydrostatique, EOS matériaux calibrées, détection et suivi des agrégats liés, tests de convergence des débris et de réaccrétion. Les laboratoires non liés à ce cœur sont secondaires.
+
+## v0.33 — Généralisation et passage à l'échelle
+
+SPH automatique lors des rencontres des corps solides, marées extrêmes, création directe, différenciation fer/roche/eau, absorption par les astres non résolus, capacité 8 192. Arbre gravitationnel symétrique, voisins exacts, cache géométrique et Worker persistant avec diagnostics. Suivi de la structure dominante. Restent prioritaires : SPH GPU, pas adaptatifs locaux, relaxation hydrostatique, EOS et phases physiques, détection des agrégats liés plutôt que simplement connexes, raffinement adaptatif et validation des collisions à grande résolution. Ne pas convertir arbitrairement toutes les planètes éloignées en fluide : cela détruirait les performances des systèmes à grande échelle temporelle.
