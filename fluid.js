@@ -28,7 +28,7 @@ function chemistryInventory(p){const masses=new Float64Array(materials.length);f
 function react(f,maxEvents=32){
  const p=f.p,n=p.length,report={events:0,products:[0,0],heat:0,rejected:false};if(n<2||!p.some(q=>q[9]===5)||!p.some(q=>q[9]===0||q[9]===3))return report;
  const eligible=new Uint8Array(n);for(let i=0;i<n;i++)if([0,3,5].includes(p[i][9]))eligible[i]=chemistryTemperature(p[i])>=650?1:0;
- const candidates=[];pairs(tree(p),p,(i,j,dx,dy,r,h)=>{if(!eligible[i]||!eligible[j]||r>.85*h)return;const a=p[i][9],b=p[j][9],rule=chemistryRules.find(q=>(q.a===a&&q.b===b)||(q.a===b&&q.b===a));if(!rule)return;const metal=a===rule.a?i:j,sulfur=metal===i?j:i;candidates.push({metal,sulfur,rule,d:r/h})});
+ const nearest=new Array(n);pairs(tree(p),p,(i,j,dx,dy,r,h)=>{if(!eligible[i]||!eligible[j]||r>.85*h)return;const a=p[i][9],b=p[j][9],rule=chemistryRules.find(q=>(q.a===a&&q.b===b)||(q.a===b&&q.b===a));if(!rule)return;const metal=a===rule.a?i:j,sulfur=metal===i?j:i,d=r/h,old=nearest[metal];if(!old||d<old.d||(d===old.d&&sulfur<old.sulfur))nearest[metal]={metal,sulfur,rule,d}});const candidates=nearest.filter(Boolean);
  if(!candidates.length)return report;
  candidates.sort((a,b)=>a.d-b.d||a.metal-b.metal||a.sulfur-b.sulfur);
  const used=new Uint8Array(n),next=p.slice(),products=[];let heat=0;
