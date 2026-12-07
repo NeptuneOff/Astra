@@ -204,3 +204,13 @@ const jPred=Lab.predict(jLive,jB.id,.03,10,10000,x=>Orbital.attach(x,jFlags));fo
 const jLast=jPred.points.at(-1),jActual=jLive.bodies.find(x=>x.id===jB.id);
 check("Shared orbital prediction matches live integration",jPred.complete&&Math.hypot(jLast.x-jActual.x,jLast.y-jActual.y)<1e-15);
 console.log(count+" total regression tests");
+
+const Flight=require("./flight.js"),film=new Flight.Flight();film.add({x:0,y:0,s:1,angle:3},3);film.add({x:10,y:4,s:100,angle:-3},4);
+let filmMid=Flight.sample(film.frames,2);
+check("Cinematic position interpolation",Math.abs(filmMid.x-5)<1e-12&&Math.abs(filmMid.y-2)<1e-12);
+check("Cinematic logarithmic zoom",Math.abs(filmMid.s-10)<1e-12);
+check("Cinematic shortest-angle rotation",Math.abs(filmMid.angle-Math.PI)<1e-12);
+film.play();film.advance(4);check("Cinematic playback stops at endpoint",!film.running&&film.time===4);
+const filmSave=U.snapshot(new P.Engine([traceHost]),new Camera(),traceHost.id,0);filmSave.flight=film.frames;
+check("Cinematic path survives universe validation",U.validate(filmSave).flight.length===2);
+console.log(count+" total regression tests");
