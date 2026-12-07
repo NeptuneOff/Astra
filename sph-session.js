@@ -1,7 +1,7 @@
 "use strict";
 function createSPHSession(World,F,clock=()=>performance.now()){
  const world=new World.World();let diagnostics=null,lastDiag=-Infinity;
- return function handle(d){
+ function handle(d){
   let advance=null,refinement=null;
   switch(d.type){
    case "scene":world.reset(d.scene,d.count,d.options);break;
@@ -11,9 +11,12 @@ function createSPHSession(World,F,clock=()=>performance.now()){
    case "advance":advance=world.advance(d.seconds,Math.max(1,Math.min(32,Math.trunc(d.budget)||8)),clock);break;
    default:throw Error("Commande inconnue");
   }
-  const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=250){diagnostics=world.metrics();lastDiag=now}
+  return result(d,advance,refinement)
+ }
+ function result(d,advance=null,refinement=null){const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=250){diagnostics=world.metrics();lastDiag=now}
   return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,now-lastDiag),advance,refinement}
  }
+ handle.world=world;handle.result=result;return handle;
 }
 if(typeof module!=="undefined")module.exports=createSPHSession;
 if(typeof window!=="undefined")window.AstraSPHSession=createSPHSession;
