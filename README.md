@@ -129,3 +129,19 @@ Les nouveaux effets sont désactivés par défaut (sauf le scénario de démonst
 Le bouton **Cinéma** ouvre un panneau de composition non modal. Déplacer la caméra, zoomer ou cadrer un astre, puis enregistrer jusqu'à 30 vues. Chaque transition vers un nouveau point dure de 0,25 à 60 secondes. Les positions sont interpolées avec accélération/décélération, les zooms en espace logarithmique et les angles sur le trajet le plus court. Prévisualisation, réorganisation, suppression, lecture/pause et déplacement dans la séquence sont disponibles. La manipulation manuelle reprend la main ; les séquences sont conservées dans les sauvegardes et liens de partage. Le temps physique reste indépendant (ce n'est pas un replay déterministe de l'univers).
 
 Suite numérique : 129 assertions. Le test Chromium inclut la capture de deux points, la lecture et la restauration de la séquence.
+
+## v0.24.0 — Laboratoire temporel
+
+Le bouton **Replay** ouvre le contrôle temporel. Un enregistrement contient les états complets échantillonnés du monde (corps, paramètres physiques, traceurs, caméra, événements et accumulateur météo), jusqu'à 600 images ou 12 Mo estimés en mémoire. Échantillonnage nominal de 10 Hz ; les pas manuels et la fin d'un lot peuvent ajouter une image supplémentaire. Les modifications nécessitant un checkpoint arrêtent l'enregistrement avant l'édition. Lecture, navigation image par image, export/import JSON, retour à l'état direct et création d'une branche à l'image sélectionnée. L'édition du monde est bloquée pendant l'aperçu ; la branche est annulable par l'historique.
+
+Il s'agit d'une restitution exacte des états échantillonnés, pas d'une interpolation ni d'un recalcul physique entre eux. La lecture avance à 10 images/s, indépendamment du temps astronomique entre images. L'enregistrement est borné en mémoire et n'est pas automatiquement conservé au rechargement : exporter le fichier pour l'archiver.
+
+Le même panneau propose une expérience à durée fixe : durée en jours et intervalle de couplage des modèles. Les lots sont calculés avec un budget fixe de 64 sous-pas par appel ; les lots partiellement exécutés sont repris. L'ordre des lots ne dépend pas du FPS. Les tests comparent deux exécutions depuis le même état initial, avec les mêmes paramètres et le même moteur. Les identifiants des éjectas stellaires automatiques sont maintenant dérivés de l'état du parent. Ce mode ne garantit pas une reproductibilité bit à bit entre plateformes, navigateurs ou versions du moteur.
+
+## v0.25.0 — Équations d'état et structure interne
+
+Dans **Matière et rotation → Structure hydrostatique (EOS)**, le solveur détermine les rayons de couches massiques concentriques différenciées (fer, roche, eau) par itération des équations de masse et d'équilibre hydrostatique. La densité est déduite de l'EOS froide de Birch–Murnaghan d'ordre 3 avec K′=4, les paramètres étant les valeurs effectives du module materials.js. Le profil de pression/densité est affiché et le rayon calculé peut être appliqué explicitement à l'astre.
+
+Domaine : corps différenciés sans gaz dans leur composition, jusqu'à dix masses terrestres. Pression de surface nulle, symétrie sphérique, pas de modèle de température, de convection, de rotation ou de transitions de phase haute pression. Le résultat terrestre de référence est d'environ 6 480 km et 425 GPa au centre ; il s'agit d'une prédiction de ce modèle simplifié, pas d'une donnée observée. La coupe radiale est une représentation 2D d'un corps sphérique physique.
+
+La suite comporte 147 assertions de régression (replay, reproductibilité depuis un état initial commun, EOS, convergence et conservation de masse). Les parcours Chromium couvrent le replay, le partage JSON, les branches, les expériences à durée fixe et l'application du rayon hydrostatique.
