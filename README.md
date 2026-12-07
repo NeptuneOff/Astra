@@ -1,6 +1,6 @@
-# ASTRA — Matière & gravité (v0.39.0)
+# ASTRA — Matière & gravité (v0.40.0)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0390)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0400)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
@@ -12,6 +12,14 @@ Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitan
 - Deux styles visuels du même moteur : matière continue (sprites circulaires superposés à bords doux) et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Stabilité orbitale (v0.40.0)
+
+Le SPH utilise un limiteur de viscosité artificielle de Balsara sur CPU et GPU pour réduire la dissipation en cisaillement tout en conservant la viscosité des chocs. L'initialisation hydrostatique minimise le résidu des forces discrètes en ajustant la pression froide, sans déplacer les particules ni modifier la masse ou le spin. Sur trois cas de 128, 256 et 512 particules, le résidu après initialisation baisse de 44 à 47 % par rapport à l'ancien profil. Les orbites circulaires sont initialisées à partir de la force mutuelle effective des corps étendus, et le placement refuse les distances inférieures au contact ou à une estimation de la limite de Roche. Cela ne garantit pas la stabilité dans un système multiple.
+
+Le GPU reconstruit les positions et vitesses Float64 à partir des incréments calculés en Float32 plutôt que de réécrire systématiquement leurs valeurs absolues. Le CPU fusionne le calcul des vitesses de signal et du limiteur de viscosité avant le premier demi-pas, ce qui évite un parcours de voisinage redondant.
+
+Cas de régression à 64 particules, deux corps détachés et séparation initiale de six rayons du corps principal : deux révolutions complètes (16 529 pas), distance relative 0,999876 à 1,002060, dérive énergétique totale relative 1,21e-6 et dérive du moment cinétique de l'ordre de 1e-15. Ces résultats ne valident pas toutes les orbites, notamment les systèmes à fort contraste d'échelles, les collisions ou les résolutions élevées. La dissipation physique des chocs et marées reste active. La gravité CPU approximée et la précision GPU peuvent toujours contribuer à des erreurs à long terme.
 
 ## Accélération WebGPU SPH (v0.39.0)
 
