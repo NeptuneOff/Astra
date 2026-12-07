@@ -1,0 +1,35 @@
+"use strict";
+function createSPHWorld(P,F,E){
+const {G,AU,DAY}=P,ME=1/332946, R=6371000/AU;
+const kinds={earth:{mass:1,radius:6371,iron:.32,water:.001},moon:{mass:.0123,radius:1737,iron:.02,water:0},rock:{mass:.0001,radius:300,iron:.15,water:0},ice:{mass:.001,radius:1000,iron:0,water:.7}};
+const scenes=["fluidimpact","fluidcustom","fluidtide","fluidmoon","fluidcollapse","fluidbinary","empty"];
+function seedDisk(f,n,mass,inner,outer,rotation=1,host=0,stiffness=1){
+ const start=f.p.length,h=1.5*Math.sqrt((outer*outer-inner*inner)/n),m=mass/n;
+ for(let i=0;i<n;i++){const a=i*2.399963229728653,r=Math.sqrt(inner*inner+(outer*outer-inner*inner)*(i+.5)/n),v=rotation*Math.sqrt(G*(host+mass*(i+.5)/n)/Math.max(r,outer*.01));f.p.push([m,r*Math.cos(a),r*Math.sin(a),-v*Math.sin(a),v*Math.cos(a),0,h,1,stiffness*G*(host+mass)/outer,1])}
+ f.cache=null;f.verlet=null;const rho=f.density();for(let i=start;i<f.p.length;i++)f.p[i][7]=rho[i]
+}
+function recenter(f){let m=0,x=0,y=0,vx=0,vy=0;for(const p of f.p){m+=p[0];x+=p[0]*p[1];y+=p[0]*p[2];vx+=p[0]*p[3];vy+=p[0]*p[4]}if(m)for(const p of f.p){p[1]-=x/m;p[2]-=y/m;p[3]-=vx/m;p[4]-=vy/m}f.cache=null;f.verlet=null}
+function scene(name,n=1024,options={}){
+ if(!scenes.includes(name)||!Number.isInteger(n)||n<128||n>F.MAX)throw Error("Scénario ou résolution invalide");
+ const f=new F.Fluid(),add=(m,r,x,y,vx,vy,count,core=.32)=>f.add({m,r,x,y,vx,vy},count,core,null,true);
+ if(name==="fluidimpact"||name==="fluidcustom"){const q=E.setup({...options,count:n});f.add(q.a,q.n1,.32,null,true);f.add(q.b,q.n2,.3,null,true)}
+ else if(name==="fluidtide"||name==="fluidbinary"){const tide=name==="fluidtide",m1=ME*(tide?8:1),m2=ME*(tide?.05:.6),r1=R*(tide?1.8:1),r2=R*(tide?.35:.85),d=(r1+r2)*(tide?1.9:4),v=Math.sqrt(G*(m1+m2)/d)*(tide?.65:1),n1=Math.round(n*.72),f2=m2/(m1+m2);add(m1,r1,-d*f2,0,0,-v*f2,n1);add(m2,r2,d*(1-f2),0,tide?-.25*v:0,v*(1-f2),n-n1,.15)}
+ else if(name==="fluidmoon"){const n1=Math.round(n*.7);add(ME,R,0,0,0,0,n1);seedDisk(f,n-n1,.025*ME,2*R,6*R,1,ME,1)}
+ else if(name==="fluidcollapse"){seedDisk(f,n,ME,0,5*R,.35,0,.7)}
+ recenter(f);return f
+}
+function validate(raw){if(!raw||typeof raw!=="object")throw Error("Sauvegarde invalide");if(raw.bodies?.length||raw.cloud?.p?.length||raw.tracers?.length)throw Error("Cette sauvegarde contient des corps non SPH. Importer une scène uniquement particulaire.");const data=raw.fluid||raw;if(!Array.isArray(data.p))throw Error("Matière SPH absente");const t=raw.t??0;if(!Number.isFinite(t)||t<0)throw Error("Temps invalide");return {version:3,t,fluid:F.validate(data),cam:raw.cam,scene:scenes.includes(raw.scene)?raw.scene:"empty"}}
+class World{
+ constructor(){this.fluid=new F.Fluid();this.t=0;this.initial=0;this.lastMetrics=null}
+ reset(name,n,options){const f=scene(name,n,options);this.fluid=f;this.t=0;this.initial=f.energy();this.lastMetrics=null;return this}
+ restore(raw){const d=validate(raw);this.fluid.restore(d.fluid);this.t=d.t;this.initial=this.fluid.energy();this.lastMetrics=null;return this}
+ snapshot(){return {version:3,t:this.t,fluid:this.fluid.snapshot()}}
+ add(o){const {mass,radius,count,x,y,vx,vy,iron,water}=o;if(![mass,radius,count,x,y,vx,vy,iron,water].every(Number.isFinite)||mass<=0||mass>100||radius<1||radius>100000||!Number.isInteger(count)||count<32||iron<0||water<0||iron+water>1)throw Error("Paramètres de matière invalides");const f=this.fluid;f.add({m:mass*ME,r:radius*1000/AU,x,y,vx,vy},count,iron,{iron,water,rock:1-iron-water},true);this.initial=f.energy();this.lastMetrics=null}
+ refine(){const q=this.fluid.refine();if(q.added){this.initial=this.fluid.energy();this.lastMetrics=null}return q}
+ advance(seconds,budget=8,clock=()=>0){if(!Number.isFinite(seconds)||seconds<=0||seconds>1e8)throw Error("Durée invalide");let left=seconds/DAY,steps=0,t0=clock();while(left>1e-12&&steps<budget){const dt=this.fluid.limit([],left);if(!Number.isFinite(dt)||dt<=1e-12)break;this.fluid.kick([],dt/2);this.fluid.drift(dt);this.fluid.kick([],dt/2);this.t+=dt;left-=dt;steps++;if(clock()-t0>=55)break}return {steps,advanced:seconds-left*DAY,limited:left*DAY>1e-5,ms:clock()-t0}}
+ metrics(){const f=this.fluid,energy=f.energy(),groups=f.clusters().filter(q=>q.count>=4).slice(0,40);return {mass:f.mass(),energy,drift:this.initial?(energy-this.initial)/Math.abs(this.initial):0,groups,builds:f.neighbourBuilds,reuses:f.neighbourReuses,stats:f.stats||null}}
+}
+return {World,scene,validate,kinds,scenes}
+}
+if(typeof module!=="undefined")module.exports=createSPHWorld(require("./physics.js"),require("./fluid.js"),require("./encounter.js"));
+if(typeof window!=="undefined")window.AstraSPHWorld=createSPHWorld(window.AstraPhysics,window.AstraFluid,window.AstraEncounter);
