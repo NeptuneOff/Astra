@@ -626,3 +626,23 @@ const gs=new S.World().reset("fluidimpact",1024,{seed:0,variation:0}).metrics().
 const ss=[{m:3e-6,x:400,y:300,soft2:4}];const offsets=[0,.5,1,2].map(strength=>450-Grid.warp(450,300,ss,1e6,50,strength)[0]);check("Visible monotonic grid deformation slider",offsets[0]===0&&offsets[1]>2&&offsets[1]<offsets[2]&&offsets[2]<offsets[3]);
 }
 console.log(count+" total regression tests");
+
+{
+const Grid=require("./gravity-grid.js"),{reprojectGrid}=require("./sph-render.js");
+const one=[{m:3e-6,x:400,y:300,soft2:4}],offsets=[0,.5,1,2].map(s=>450-Grid.warp(450,300,one,1e6,50,s)[0]);
+check("Two-scale warp has visible monotonic strength",offsets[0]===0&&offsets[1]>5&&offsets[1]<offsets[2]&&offsets[2]<offsets[3]);
+const sym=[{m:3e-6,x:350,y:300,soft2:4},{m:3e-6,x:450,y:300,soft2:4}],center=Grid.warp(400,300,sym,1e6,50,2);
+check("Equal opposing masses do not distort their midpoint",center[0]===400&&center[1]===300);
+const dense=Array.from({length:18},(_,i)=>({m:10**(-6+i%4),x:400+90*Math.cos(i*2.399963),y:300+90*Math.sin(i*2.399963),soft2:4+i*20}));
+let max=0,reverseError=0;for(let x=250;x<=550;x+=7)for(let y=150;y<=450;y+=7){const a=Grid.warp(x,y,dense,1e6,50,2),r=Grid.warp(x,y,dense.slice().reverse(),1e6,50,2);reverseError=Math.max(reverseError,Math.hypot(a[0]-r[0],a[1]-r[1]));for(const [dx,dy] of [[.1,0],[0,.1],[.1,.1]]){const b=Grid.warp(x+dx,y+dy,dense,1e6,50,2);max=Math.max(max,Math.hypot(b[0]-a[0]-dx,b[1]-a[1]-dy)/Math.hypot(dx,dy))}}
+check("Grid deformation independent of mass-cell traversal order",reverseError<1e-10);
+check("Crowded two-scale warp remains nonfolding",max<.73);
+const w=800,h=600,ws=.00005,cam={x:0,y:0,s:1e6,angle:0},view={x:.000023,y:-.000031,s:1.1e6,angle:.2},p=new Float64Array([3e-6,0,0,0,0,0,1e-6,1,1,1,2e-6,.00005,-.00005,0,0,0,1e-6,1,1,1]);
+const k=[w,h,cam.s,cam.x,cam.y,cam.angle,0,false],k2=[w,h,view.s,view.x,view.y,view.angle,0,false],g=Grid.mesh(p,cam,w,h,0,false,ws),g2=Grid.mesh(p,view,w,h,0,false,ws);
+check("Flat world lattice reprojects through camera rotation and zoom",reprojectGrid({...g,key:k},g2,k2,1)===null);
+const warped=Grid.mesh(p,cam,w,h,1,false,ws),bent=Grid.mesh(p,view,w,h,2,false,ws),from=reprojectGrid({...warped,key:k},bent,k2,1);
+let maxShared=0;const sub=bent.lattice.sub;for(let i=0;i<bent.verticalCount;i++)for(let j=0;j<bent.lines.length-bent.verticalCount;j++){const v=from[i],h=from[bent.verticalCount+j];maxShared=Math.max(maxShared,Math.hypot(v[2*j*sub]-h[2*i*sub],v[2*j*sub+1]-h[2*i*sub+1]))}
+check("Interpolated rotated mesh shares every grid intersection",from.every(l=>l.every(Number.isFinite))&&maxShared<.001);
+check("Camera rotation does not allocate an oversized grid",g2.evaluations<g.evaluations*1.5);
+}
+console.log(count+" total regression tests");
