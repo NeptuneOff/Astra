@@ -500,3 +500,10 @@ check("Seeded 160-particle orbital regression retains two bound bodies",time/T>.
 check("Seeded 160-particle orbit conserves energy and angular momentum",drift<1e-4&&angular<1e-10);
 }
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid();f.add({m:3e-6,r:4e-5,x:0,y:0,vx:.001,vy:0},128,.32,null,true);for(let i=0;i<32;i++)f.p[i][5]=.001*f.p[i][8];
+const e=f.energyComponents();check("SPH energy reservoirs sum to total energy",Math.abs(e.gravity+e.kinetic+e.thermal+e.compression-e.total)<1e-12*Math.abs(e.gravity)&&e.total===f.energy());
+check("SPH energy reservoirs have physical signs",e.gravity<0&&e.kinetic>0&&e.thermal>0&&e.compression>=0);
+}
+console.log(count+" total regression tests");
