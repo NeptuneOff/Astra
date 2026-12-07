@@ -378,3 +378,14 @@ const after=f.momentum();check("Particle refinement conserves linear and angular
 const snap=f.snapshot();check("Refined particles survive save roundtrip",JSON.stringify(Fluid.validate(snap))===JSON.stringify(snap));
 }
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid();f.add({m:3e-6,r:4e-5,x:1e-3,y:0,vx:0,vy:.004},512,.32,null,true);
+const packed=f.pack(),restored=Fluid.unpack(packed);
+check("Float64 particle transport preserves entire state exactly",packed.byteLength===512*10*8&&JSON.stringify(restored)===JSON.stringify(f.snapshot()));
+let invalid=false;try{Fluid.unpack(new Float32Array(10))}catch{invalid=true}
+check("Particle transport rejects wrong precision",invalid);
+const d=U.snapshot(new P.Engine([]),new Camera(),null,0);d.fluid=f.snapshot();const w=World.create(d),partial=w.snapshot(true);
+check("Worker snapshot can omit particle arrays for transfer",!Object.hasOwn(partial,"fluid")&&JSON.stringify(U.validate({...partial,fluid:Fluid.unpack(w.state.fluid.pack())}).fluid)===JSON.stringify(d.fluid));
+}
+console.log(count+" total regression tests");
