@@ -484,3 +484,19 @@ const g=new Fluid.Fluid();g.add({m,r:R,x:0,y:0,vx:0,vy:0},128,.32);const fit=g.b
 for(const p of g.p){p[3]=-p[2];p[4]=p[1]}const c=g.geometry(0),lim=g.shearLimiter(c);check("Rigid rotation suppresses artificial viscosity without suppressing gravity",lim.every(x=>x<1e-10));for(const p of g.p){p[3]=-1000*p[1];p[4]=-1000*p[2]}check("Converging material retains shock viscosity",g.shearLimiter(c).every(x=>x>.95));
 }
 console.log(count+" total regression tests");
+
+{
+const S=require("./sph-world.js"),f=new Fluid.Fluid(),R=4e-5,m=3e-6,d=8*R,rnd=S.rng(4821);
+f.add({m,r:R,x:0,y:0,vx:0,vy:0},96,.32,null,true,rnd,.35);
+f.add({m:m*.03,r:R*.31,x:d,y:0,vx:0,vy:0},64,.25,null,true,rnd,.35);
+const q=S.circular(f.p.slice(0,96),f.p.slice(96));for(let i=96;i<160;i++)f.p[i][4]=q.speed;
+const E=f.energy(),L=f.momentum().L,T=2*Math.PI*d/q.speed;
+let time=0,k=0,min=Infinity,max=0;
+function center(p){let m=0,x=0,y=0;for(const a of p){m+=a[0];x+=a[0]*a[1];y+=a[0]*a[2]}return [x/m,y/m]}
+while(time<T&&k<100000){const dt=f.step(Math.min(T-time,T/500));if(!(dt>0))break;time+=dt;k++;if(k%100===0){const a=center(f.p.slice(0,96)),b=center(f.p.slice(96)),r=Math.hypot(a[0]-b[0],a[1]-b[1])/d;min=Math.min(min,r);max=Math.max(max,r)}}
+const drift=Math.abs((f.energy()-E)/E),angular=Math.abs((f.momentum().L-L)/L);
+console.log("Seeded 160-particle full orbit",JSON.stringify({orbits:time/T,steps:k,min,max,drift,angular}));
+check("Seeded 160-particle orbital regression retains two bound bodies",time/T>.999&&min>.99&&max<1.01&&f.clusters().filter(g=>g.bound).length===2);
+check("Seeded 160-particle orbit conserves energy and angular momentum",drift<1e-4&&angular<1e-10);
+}
+console.log(count+" total regression tests");
