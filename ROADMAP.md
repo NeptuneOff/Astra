@@ -104,3 +104,8 @@ Aucun modèle n'est considéré comme physiquement équivalent à Universe Sandb
 - Validation : 124 assertions numériques ; parcours Chromium supplémentaires.
 
 Priorités suivantes : calculs SPH asynchrones et fragmentation mieux résolue ; EOS haute pression ; gestion des effets thermiques couplés ; replay déterministe ; optimisation du moteur interactif et validation GPU sur matériel compatible. La parité à 100 % n'est pas revendiquée.
+
+## v0.23.0
+
+- Caméra cinématique enregistrable : points de vue, interpolations, lecture, prévisualisation, scrubbing et sauvegardes. Reste : export vidéo, cibles mobiles liées aux keyframes, replay déterministe de l'évolution physique.
+- Tests : 129 assertions numériques, parcours Chromium étendu à la composition et restauration d'une séquence.
