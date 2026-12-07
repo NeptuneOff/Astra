@@ -8,8 +8,8 @@
  drawGravityGrid(now,p,cam,strength){
  const eco=this.quality==="eco",c=this.gridCache,key=[this.w,this.h,cam.s,cam.x,cam.y,cam.angle,strength,eco],same=c&&key.every((x,i)=>x===c.key[i]);
  const moved=!c||c.key[0]!==key[0]||c.key[1]!==key[1]||Math.abs(Math.log(cam.s/c.key[2]))>.015||Math.hypot(cam.x-c.key[3],cam.y-c.key[4])*cam.s>3||Math.abs(cam.angle-c.key[5])>.01||strength!==c.key[6]||eco!==c.key[7];
- if(!c||moved||(!same||c.p!==p)&&now-c.last>=(eco?220:100)){const m=window.AstraGravityGrid.mesh(p,cam,this.w,this.h,strength,eco);this.gridCache={...m,key,p,last:now}}
- const ctx=this.ctx;ctx.strokeStyle=strength?"#42647d66":"#263b4d55";ctx.lineWidth=1;ctx.beginPath();for(const line of this.gridCache.lines){ctx.moveTo(line[0],line[1]);for(let i=2;i<line.length;i+=2)ctx.lineTo(line[i],line[i+1])}ctx.stroke()
+ if(!c||moved||(!same||c.p!==p)&&now-c.last>=(eco?220:100)){const m=window.AstraGravityGrid.mesh(p,cam,this.w,this.h,strength,eco);const path=new Path2D();for(const line of m.lines){path.moveTo(line[0],line[1]);for(let i=2;i<line.length;i+=2)path.lineTo(line[i],line[i+1])}this.gridCache={key,p,last:now,path}}
+ const ctx=this.ctx;ctx.strokeStyle=strength?"#42647d66":"#263b4d55";ctx.lineWidth=1;ctx.stroke(this.gridCache.path)
  }
  draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval)return;this.last=now;const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
  if(options.grid)this.drawGravityGrid(now,p,cam,options.gridWarp===false?0:options.gridStrength??1);
