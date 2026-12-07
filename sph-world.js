@@ -78,9 +78,9 @@ class World{
  }
  refine(){
  const f=this.fluid,before=f.energy(),all=f.clusters(true,true),host=all.find(g=>g.bound),priority=new Float64Array(f.p.length);
- if(host){const mu=G*host.m,average=host.m/host.count;
+ if(host){const mu=G*host.m,targetMass=.0123*host.m/128;
   for(const g of all){if(g===host||g.m>.05*host.m)continue;for(const i of g.members){const p=f.p[i],x=p[1]-host.x,y=p[2]-host.y,vx=p[3]-host.vx,vy=p[4]-host.vy,r=Math.hypot(x,y),j=x*vy-y*vx,E=.5*(vx*vx+vy*vy)-mu/Math.max(r,1e-30);
-   if(r>1.5*host.r&&E<0&&j*j/mu>host.r&&p[0]>.25*average)priority[i]=Math.min(1,.3*p[0]/average)
+   if(r>1.5*host.r&&E<0&&j*j/mu>host.r&&p[0]>targetMass)priority[i]=Math.min(1,.3*p[0]/targetMass)
   }}
  }
  const q=f.refine([],[],256,priority);if(q.added){this.aggregateTracker.clear();q.energyJump=this.fluid.energy()-before;this.lastMetrics=null}return q}
