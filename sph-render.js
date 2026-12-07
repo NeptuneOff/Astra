@@ -58,23 +58,42 @@
   let extent=Math.PI;if(apo>limit){if(ecc<1e-12||e.p/(1+ecc)>limit)return [];extent=Math.acos(Math.max(-1,Math.min(1,(e.p/limit-1)/ecc)))}
   const out=[];for(let i=0;i<=segments;i++){const t=-extent+2*extent*i/segments,den=1+ecc*Math.cos(t);if(den<=0)continue;const r=e.p/den,u=r*Math.cos(t),v=r*Math.sin(t);out.push([e.x+u*c-v*s,e.y+u*s+v*c])}return out
  }
+ function reprojectGrid(old,mesh,key,u=1){
+  const a=old.lattice,b=mesh.lattice,k=old.key,ratio=key[2]/k[2],angle=key[5]-k[5],cs=Math.cos(angle)*ratio,sn=Math.sin(angle)*ratio,dx=k[3]-key[3],dy=k[4]-key[4],c=Math.cos(key[5])*key[2],s=Math.sin(key[5])*key[2],tx=key[0]/2+dx*c+dy*s,ty=key[1]/2+dx*s-dy*c;
+  let changed=false;
+  const from=mesh.lines.map((line,index)=>{
+   const vertical=index<mesh.verticalCount,j=vertical?index:index-mesh.verticalCount,fixed=(vertical?b.x:b.y)+j*b.sub,oldBase=vertical?a.x:a.y,oldLine=(fixed-oldBase)/a.sub;
+   if(!Number.isInteger(oldLine)||oldLine<0||oldLine>=(vertical?old.verticalCount:old.lines.length-old.verticalCount))return line;
+   const id=vertical?oldLine:old.verticalCount+oldLine,prev=old.lines[id],prior=old.from?.[id],shift=(vertical?b.y-a.y:b.x-a.x),out=new Float32Array(line.length);
+   for(let i=0;i<line.length;i+=2){const q=i+shift*2;if(q<0||q+1>=prev.length){out[i]=line[i];out[i+1]=line[i+1];continue}
+    const x=(prior&&u<1?prior[q]+(prev[q]-prior[q])*u:prev[q])-k[0]/2,y=(prior&&u<1?prior[q+1]+(prev[q+1]-prior[q+1])*u:prev[q+1])-k[1]/2;
+    out[i]=tx+x*cs-y*sn;out[i+1]=ty+x*sn+y*cs;if(Math.abs(out[i]-line[i])>.05||Math.abs(out[i+1]-line[i+1])>.05)changed=true
+   }return out
+  });
+  return changed?from:null
+ }
  class Renderer{
  constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false});this.w=1;this.h=1;this.ratio=1;this.sky=document.createElement("canvas");this.matterLayer=document.createElement("canvas");this.matterCtx=this.matterLayer.getContext("2d");this.matterKey=null;this.matterParticles=null;this.atlas={};for(const style of ["smooth","grains"])this.atlas[style]={material:material.map(c=>sprite(c,style==="smooth")),heat:heat.map(c=>sprite(c,style==="smooth"))};this.samples=[];this.frameMs=0;this.quality="auto";this.last=0;this.factor=1;this.visible=0;this.drawFPS=0;this.frameCount=0;this.fpsAt=performance.now();this.drawKey=null;this.drawnParticles=null;this.drawnGroups=null;this.idleSkips=0;this.surface=null;this.surfaceFailed=false;this.surfaceBackend="Sprites 2D";this.surfaceCost=0;this.surfaceSlow=0;this.markerMotion=new OverlayMotion(48);this.orbitMotion=new OverlayMotion(95);this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[]}
  resize(quality=this.quality){if(quality!==this.quality){this.surfaceFailed=false;this.surfaceSlow=0;this.surfaceCost=0;this.drawKey=null}this.quality=quality;const b=this.canvas.getBoundingClientRect();this.w=Math.max(1,b.width);this.h=Math.max(1,b.height);this.ratio=quality==="eco"?1:Math.max(.7,Math.min(devicePixelRatio||1,2)*(quality==="auto"?this.factor:1));const w=Math.round(this.w*this.ratio),h=Math.round(this.h*this.ratio);if(this.canvas.width===w&&this.canvas.height===h&&this.sky.width===w&&this.sky.height===h)return;this.drawKey=null;this.canvas.width=this.sky.width=this.matterLayer.width=w;this.canvas.height=this.sky.height=this.matterLayer.height=h;this.matterKey=null;this.ctx.setTransform(w/this.w,0,0,h/this.h,0,0);this.matterCtx.setTransform(w/this.w,0,0,h/this.h,0,0);const s=this.sky.getContext("2d");s.fillStyle="#050914";s.fillRect(0,0,w,h);let seed=123456;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};for(let i=0;i<220;i++){const x=random()*w,y=random()*h,a=random();s.fillStyle="rgba(170,192,218,"+(.08+.45*a)+")";s.fillRect(x,y,a>.98?2:1,a>.98?2:1)}}
  gridPath(lines,from=null,u=1){const path=new Path2D();for(let j=0;j<lines.length;j++){const line=lines[j],old=from?.[j];const point=i=>old?old[i]+(line[i]-old[i])*u:line[i];path.moveTo(point(0),point(1));for(let i=2;i<line.length;i+=2)path.lineTo(point(i),point(i+1))}return path}
  gridBlend(g,now){const u=Math.max(0,Math.min(1,(now-g.last)/g.duration));return u*u*(3-2*u)}
+ // Match the same world-grid vertices, even if the cached camera has moved.
  drawGravityGrid(now,p,cam,strength){
- const eco=this.quality==="eco",c=this.gridCache,key=[this.w,this.h,cam.s,cam.x,cam.y,cam.angle,strength,eco],same=c&&key.every((x,i)=>x===c.key[i]);
- const moved=!c||c.key[0]!==key[0]||c.key[1]!==key[1]||Math.abs(Math.log(cam.s/c.key[2]))>.12||Math.hypot(cam.x-c.key[3],cam.y-c.key[4])*cam.s>Math.min(32,c.spacing*.55)||Math.abs(cam.angle-c.key[5])>.06||strength!==c.key[6]||eco!==c.key[7];
- if(!c||moved||(!same||c.p!==p)&&now-c.last>=(eco?220:100)){
-  const m=window.AstraGravityGrid.mesh(p,cam,this.w,this.h,strength,eco),duration=eco?180:100;let from=null;
-  if(same&&c.lines&&m.lines.length===c.lines.length&&m.lines.every((l,i)=>l.length===c.lines[i].length)){
-   const u=this.gridBlend(c,now);from=c.from&&u<1?c.lines.map((l,j)=>Float32Array.from(l,(v,i)=>c.from[j][i]+(v-c.from[j][i])*u)):c.lines;
-   if(!m.lines.some((l,j)=>l.some((v,i)=>Math.abs(v-from[j][i])>.05)))from=null
+  const eco=this.quality==="eco",old=this.gridCache,target=eco?72:54,live=[this.w,this.h,cam.s,cam.x,cam.y,cam.angle,strength,eco],interval=eco?180:85;
+  const px=old?old.worldSpacing*cam.s:0,changeLOD=!old||eco!==old.key[7]||px<target*.58||px>target*1.65;
+  const rebase=!old||changeLOD||old.key[0]!==live[0]||old.key[1]!==live[1]||Math.abs(Math.log(cam.s/old.key[2]))>.17||Math.hypot(cam.x-old.key[3],cam.y-old.key[4])*cam.s>px*.8||Math.abs(cam.angle-old.key[5])>.10;
+  const changedStrength=old&&strength!==old.key[6];
+  if(rebase||changedStrength||old.p!==p&&now-old.last>=interval){
+   const key=rebase?live:[...old.key];key[6]=strength;
+   const anchor={x:key[3],y:key[4],s:key[2],angle:key[5]},mesh=window.AstraGravityGrid.mesh(p,anchor,key[0],key[1],strength,eco,changeLOD?0:old.worldSpacing),worldSpacing=mesh.spacing/key[2];
+   const from=old&&!changeLOD&&old.lattice.sub===mesh.lattice.sub?reprojectGrid(old,mesh,key,this.gridBlend(old,now)):null;
+   this.gridCache={...mesh,key,p,last:now,worldSpacing,from,duration:eco?155:80,path:this.gridPath(mesh.lines)}
   }
-  this.gridCache={key,p,last:now,lines:m.lines,from,duration,path:this.gridPath(m.lines),spacing:m.spacing}
- }
- const ctx=this.ctx;ctx.strokeStyle=strength?"#527b9a91":"#263b4d55";ctx.lineWidth=1;const g=this.gridCache,u=g.from?this.gridBlend(g,now):1;this.gridAnimating=!!g.from&&u<1;const path=this.gridAnimating?this.gridPath(g.lines,g.from,u):g.path;if(!this.gridAnimating)g.from=null;const k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-this.w/2,-this.h/2);ctx.lineWidth=1/ratio;ctx.lineJoin="round";ctx.lineCap="round";ctx.miterLimit=1;ctx.stroke(path);ctx.restore()
+  const ctx=this.ctx,g=this.gridCache,u=g.from?this.gridBlend(g,now):1;this.gridAnimating=!!g.from&&u<1;
+  const path=this.gridAnimating?this.gridPath(g.lines,g.from,u):g.path;if(!this.gridAnimating)g.from=null;
+  const k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;
+  ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-k[0]/2,-k[1]/2);
+  ctx.strokeStyle=strength?"#547e9a9c":"#33485e77";ctx.lineWidth=1/ratio;ctx.lineJoin="round";ctx.lineCap="round";ctx.miterLimit=1;ctx.stroke(path);ctx.restore()
  }
  resetAggregateMarkers(){this.markerMotion.clear();this.orbitMotion.clear();this.markerAt=null;this.markerGroups=null;this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[];this.gridCache=null;this.gridAnimating=false;this.drawKey=null}
  prepareMarkers(now,cam,groups,labels=true){
@@ -114,7 +133,7 @@
  }
  ctx.restore()
  }
- draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval-2)return;this.last=now;const key=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,options.grid,options.gridWarp,options.gridStrength,options.labels,options.trails,options.orbits,options.trailLength,options.trailCount,options.trailBoundOnly,options.selected,options.drag?.x,options.drag?.y,options.drag?.tx,options.drag?.ty,this.quality];const gc=this.gridCache,gridDue=options.grid&&gc&&now-gc.last>=(this.quality==="eco"?220:100)&&(gc.p!==p||gc.key[2]!==cam.s||gc.key[3]!==cam.x||gc.key[4]!==cam.y||gc.key[5]!==cam.angle);if(!gridDue&&!(options.grid&&this.gridAnimating)&&!this.markerAnimating&&!this.orbitAnimating&&this.drawnParticles===p&&this.drawnGroups===options.groups&&this.drawKey&&key.every((v,i)=>v===this.drawKey[i])){this.idleSkips++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0}return}this.drawKey=key;this.drawnParticles=p;this.drawnGroups=options.groups;this.prepareMarkers(now,cam,options.groups,options.labels);this.updateOrbits(now,cam,options);const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
+ draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval-2)return;this.last=now;const key=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,options.grid,options.gridWarp,options.gridStrength,options.labels,options.trails,options.orbits,options.trailLength,options.trailCount,options.trailBoundOnly,options.selected,options.drag?.x,options.drag?.y,options.drag?.tx,options.drag?.ty,this.quality];const gc=this.gridCache,gridDue=options.grid&&gc&&gc.p!==p&&now-gc.last>=(this.quality==="eco"?180:85);if(!gridDue&&!(options.grid&&this.gridAnimating)&&!this.markerAnimating&&!this.orbitAnimating&&this.drawnParticles===p&&this.drawnGroups===options.groups&&this.drawKey&&key.every((v,i)=>v===this.drawKey[i])){this.idleSkips++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0}return}this.drawKey=key;this.drawnParticles=p;this.drawnGroups=options.groups;this.prepareMarkers(now,cam,options.groups,options.labels);this.updateOrbits(now,cam,options);const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
  if(options.grid)this.drawGravityGrid(now,p,cam,options.gridWarp===false?0:options.gridStrength??1);
 
  const matterKey=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,this.quality,this.factor];const sameMatter=this.matterParticles===p&&this.matterKey&&matterKey.every((v,i)=>v===this.matterKey[i]);
@@ -133,6 +152,6 @@
  this.frameMs=.9*this.frameMs+.1*(performance.now()-t);this.frameCount++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0;if(this.quality==="auto"){const old=this.factor;if(this.frameMs>15)this.factor=Math.max(.7,this.factor-.1);else if(this.frameMs<7)this.factor=Math.min(1,this.factor+.05);if(old!==this.factor)this.resize()}}
  }
  }
- if(typeof module!=="undefined"){module.exports=MarkerMotion;module.exports.orbitEllipse=orbitEllipse;module.exports.orbitConic=orbitConic;module.exports.conicPoints=conicPoints;module.exports.OverlayMotion=OverlayMotion}
+ if(typeof module!=="undefined"){module.exports=MarkerMotion;module.exports.orbitEllipse=orbitEllipse;module.exports.reprojectGrid=reprojectGrid;module.exports.orbitConic=orbitConic;module.exports.conicPoints=conicPoints;module.exports.OverlayMotion=OverlayMotion}
  if(typeof window!=="undefined"){window.AstraSPHRenderer=Renderer;window.AstraMarkerMotion=MarkerMotion}
 })();
