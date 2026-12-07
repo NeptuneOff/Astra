@@ -185,3 +185,22 @@ const j2000=require("./ephemeris-j2000.json"),jSys=Eph.create(j2000.entries),jEa
 check("Bundled JPL epoch and ten bodies",j2000.jd===2451545&&jSys.sim.bodies.length===10);
 check("JPL Earth-Moon projected distance",Math.hypot(jEarth.x-jMoon.x,jEarth.y-jMoon.y)*P.AU/1000>350000&&Math.hypot(jEarth.x-jMoon.x,jEarth.y-jMoon.y)*P.AU/1000<420000);
 console.log(count+" total regression tests");
+
+const Coupling=require("./coupling.js"),Orbital=require("./orbital.js");
+const coupled=P.scenario("sphimpact"),coupledMass=coupled.bodies.reduce((a,b)=>a+b.m,0),coupledP=coupled.momentum(),coupledL=()=>coupled.momentum().L+coupled.bodies.reduce((a,b)=>a+.4*b.m*b.r*b.r*M.init(b).spin,0),lBefore=coupledL();let outcome=null;
+coupled.onMerge=(a,b,n)=>{M.combine(a,b,n);require("./climate.js").init(n);outcome=Coupling.fragment(a,b,n,8,1);return outcome?.fragments||[]};
+coupled.step(coupled.stepLimit(.1));let cP=coupled.momentum();
+check("Live SPH impact yields resolved ejecta proxies",!!outcome&&coupled.bodies.length===9&&outcome.fraction>.1);
+check("SPH outcome energy drift gate",outcome.error<.08);
+check("Coupled collision mass conservation",Math.abs(coupled.bodies.reduce((a,b)=>a+b.m,0)-coupledMass)<1e-18);
+check("Coupled collision linear momentum conservation",Math.hypot(cP.x-coupledP.x,cP.y-coupledP.y)<1e-18);
+check("Coupled collision angular momentum conservation",Math.abs(coupledL()-lBefore)<1e-16);
+const jA=P.body("Terre",3e-6,6371,0,0,0,0,"#ffffff"),jB=P.body("Satellite",1e-12,1,2*jA.r,0,0,0,"#ffffff"),jEngine=new P.Engine([jA,jB]),jBase=jEngine.acceleration();
+Orbital.attach(jEngine,{fxJ2:true});const jPert=jEngine.acceleration(),jExpected=1+1.5*Orbital.j2(jEngine.bodies[0])/4;
+check("Equatorial J2 force agrees with analytical expression",Math.abs(jPert[1].x/jBase[1].x-jExpected)<1e-12);
+check("J2 pair force balances momentum",Math.abs(jPert[0].x*jA.m+jPert[1].x*jB.m)<1e-18);
+jB.vy=Math.sqrt(P.G*jA.m/(2*jA.r));const jLive=new P.Engine([jA,jB]),jFlags={fxJ2:true};Orbital.attach(jLive,jFlags);
+const jPred=Lab.predict(jLive,jB.id,.03,10,10000,x=>Orbital.attach(x,jFlags));for(let i=0;i<10;i++)jLive.advance(.003,10000);
+const jLast=jPred.points.at(-1),jActual=jLive.bodies.find(x=>x.id===jB.id);
+check("Shared orbital prediction matches live integration",jPred.complete&&Math.hypot(jLast.x-jActual.x,jLast.y-jActual.y)<1e-15);
+console.log(count+" total regression tests");
