@@ -44,7 +44,8 @@ function createGravityGrid(P){
   function line(fixed,vertical){const start=vertical?minY:minX,end=vertical?maxY:maxX,points=new Float32Array((end-start+1)*2);for(let i=start;i<=end;i++){const k=vertical?vertex(fixed,i):vertex(i,fixed),j=(i-start)*2;points[j]=vertices[k];points[j+1]=vertices[k+1]}lines.push(points)}
   for(let i=minX;i<=maxX;i+=sub)line(i,true);
   for(let j=minY;j<=maxY;j+=sub)line(j,false);
-  return {lines,spacing,sourceCount:src.length,evaluations,verticalCount:Math.floor((maxX-minX)/sub)+1}
+  const originX=Math.round((phaseX-w/2+cam.x*cam.s)/spacing)*sub,originY=Math.round((phaseY-h/2-cam.y*cam.s)/spacing)*sub;
+  return {lines,spacing,sourceCount:src.length,evaluations,verticalCount:Math.floor((maxX-minX)/sub)+1,lattice:{x:minX+originX,y:minY+originY,nx,ny,sub}}
  }
  return {sources,field,warp,mesh}
 }
