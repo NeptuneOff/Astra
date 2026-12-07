@@ -563,3 +563,15 @@ w.reset("fluidimpact",128);
 check("Scene reset starts fresh aggregate trajectories",w.metrics().groups.every(q=>q.trail.length===1));
 }
 console.log(count+" total regression tests");
+
+{
+const Motion=require("./sph-render.js"),m=new Motion(),g=(x,r,id=1)=>({id,x,y:0,r});
+const a=m.update([g(0,2)],0),b=m.update([g(10,4)],100),mid=m.update([g(10,4)],180),end=m.update([g(10,4)],260);
+check("Aggregate marker centers and radii ease to the measured values",!a.active&&b.markers[0].x===0&&mid.markers[0].x===5&&mid.markers[0].r===3&&!end.active&&end.markers[0].x===10);
+m.update([g(20,8)],300);const next=m.update([g(30,10)],380);
+check("Aggregate markers retarget without position or radius jumps",next.markers[0].x===15&&next.markers[0].r===6);
+m.clear();check("Marker reset immediately displays the new scene",m.update([g(99,1)],400).markers[0].x===99);
+m.update([g(99,1),g(2,3,2)],401);m.update([g(2,3,2)],402);
+check("Disappearing aggregate markers leave no obsolete animation state",!m.states.has(1));
+}
+console.log(count+" total regression tests");
