@@ -245,3 +245,18 @@ const fiveEarth=Interior.solve({...insideEarth,m:insideEarth.m*5});
 check("Super-Earth radius grows sub-linearly",fiveEarth.radius>earthProfile.radius&&fiveEarth.radius<earthProfile.radius*Math.cbrt(5));
 check("EOS rejects gas giant or unsupported mass",Interior.solve(P.scenario("solar").bodies.find(b=>b.name==="Jupiter"))===null&&Interior.solve({...insideEarth,m:insideEarth.m*20})===null);
 console.log(count+" total regression tests");
+
+const World=require("./world.js");
+const worldEarth=P.scenario("earth");S.ensure(worldEarth.bodies[0],42);
+let worldInput=U.snapshot(worldEarth,new Camera(),worldEarth.bodies[0].id,0);worldInput.settings={speed:1,scenario:"earth",flags:{fxJ2:true,fxWeather:true,fxDiurnal:true,fxGlacier:true}};worldInput.weatherAccum=.12;
+function worldRun(input,days,chunk,group=1){const w=World.create(input),run=new Replay.Run(w.sim.t,days,chunk);while(!run.finished){for(let i=0;i<group&&!run.finished;i++)run.advance(w.sim,64,w.finish)}return w.snapshot()}
+const worldA=worldRun(worldInput,.4,.1,1),worldB=worldRun(worldInput,.4,.1,4);
+check("Shared world grouping independent of worker message cadence",JSON.stringify(worldA)===JSON.stringify(worldB));
+check("Shared world evolves surface weather",worldA.bodies[0].surface.humidity?.length===1152);
+check("Shared world preserves input snapshot",worldInput.t===0&&!worldInput.bodies[0].surface.humidity);
+const worldImpact=P.scenario("sphimpact"),impactInput=U.snapshot(worldImpact,new Camera(),worldImpact.bodies[0].id,0);impactInput.settings={speed:1,scenario:"sphimpact",flags:{fxSPH:true}};
+const iw=World.create(impactInput);iw.sim.step(iw.sim.stepLimit(.1));check("Shared world handles live SPH impact",iw.sim.bodies.length===9&&iw.sim.events.some(e=>e.text.includes("SPH :")));
+check("Shared world snapshot survives validation",U.validate(iw.snapshot()).bodies.length===9);
+const resumeA=worldRun(worldInput,.4,.1),resumeB=worldRun(worldRun(worldInput,.2,.1),.2,.1);
+check("Shared world resume keeps thermal and orbital state",JSON.stringify(resumeA.bodies)===JSON.stringify(resumeB.bodies)&&resumeA.weatherAccum===resumeB.weatherAccum);
+console.log(count+" total regression tests");
