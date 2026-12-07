@@ -24,7 +24,7 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
   await initialize();if(!gpu){choice="cpu";detail=unavailable+" · CPU Float64";return stats(base(d))}if(pref==="auto"&&gpu.software){choice="cpu";detail="Adaptateur logiciel · CPU Float64";return stats(base(d))}
   try{
    if(pref==="auto"&&(testedN!==n)){// Compare single full physical steps from the identical checkpoint.
-    const start=clock(),trial=await gpuAdvance(d,1),trialMs=Math.max(.1,clock()-start),copy=new F.Fluid();copy.restore(world.fluid.snapshot());const cpuStart=clock(),dt=copy.limit([],d.seconds/86400);copy.kick([],dt/2);copy.drift(dt);copy.kick([],dt/2);cpuMs=Math.max(.1,clock()-cpuStart);
+    const start=clock(),trial=await gpuAdvance(d,1),trialMs=Math.max(.1,clock()-start),copy=new F.Fluid();copy.restore(world.fluid.snapshot());const cpuStart=clock(),dt=copy.step(d.seconds/86400);cpuMs=Math.max(.1,clock()-cpuStart);
     testedN=n;comparison={gpuMs:trialMs,cpuMs,ratio:(trial.days/trialMs)/(dt/cpuMs)};choice=comparison.ratio>1.12?"gpu":"cpu";
     if(choice==="gpu")return commit(trial,d);
     world.fluid=copy;world.t+=dt;detail="CPU Float64 · plus rapide sur cette scène";return stats(base.result(d,{steps:1,advanced:dt*86400,limited:dt*86400<d.seconds-1e-5,ms:cpuMs}))
