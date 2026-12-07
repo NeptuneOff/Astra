@@ -1,6 +1,6 @@
 "use strict";
 function createFluid(P){
-const {G,AU,DAY}=P,MAX=32768,PI=Math.PI;
+const {G,AU,DAY}=P,MAX=65536,PI=Math.PI;
 function validate(d){if(!d)return {p:[]};if(!Array.isArray(d.p)||d.p.length>MAX||d.p.some(p=>!Array.isArray(p)||p.length!==10||!p.every(Number.isFinite)||p[0]<=0||p[5]<0||p[6]<=0||p[7]<=0||p[8]<=0||![0,1,2].includes(p[9])))throw Error("État SPH invalide");return {p:d.p.map(p=>p.slice())}}
 function W(r,h){let q=r/h;return q>=2?0:10/(7*PI*h*h)*(q<1?1-1.5*q*q+.75*q*q*q:.25*(2-q)**3)}
 function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q:-.75*(2-q)**2)}
@@ -40,7 +40,7 @@ add(b,count=512,core=.32,composition=null,balance=false,random=null,variation=0)
  const layers=fractions.map((f,k)=>({k,f:f/sum,area:f/[7874,3300,1000][k],n:0})).filter(q=>q.f>0),areaTotal=layers.reduce((s,q)=>s+q.area,0);
  let left=count;for(let i=0;i<layers.length;i++){const q=layers[i];q.area/=areaTotal;q.n=i===layers.length-1?left:Math.max(1,Math.min(left-(layers.length-i-1),Math.round(q.area*count)));left-=q.n}
  const start=this.p.length,R=b.r,h=1.8*R/Math.sqrt(count),cs2=8*G*b.m/R,spin=b.matter?.spin||0,local=[];const phase=random&&variation>0?random()*2*PI:0;let area0=0,index=0;for(const layer of layers){for(let i=0;i<layer.n;i++){const a=phase+index++*2.399963229728653+(random&&variation>0?(random()-.5)*variation*2*h/Math.max(R*.1,R*Math.sqrt(area0+layer.area*(i+.5)/layer.n)):0),f=(i+.5+(random&&variation>0?(random()-.5)*variation:0))/layer.n,rad=R*Math.sqrt(area0+layer.area*f),x=rad*Math.cos(a),y=rad*Math.sin(a),m=b.m*layer.f/layer.n;local.push([m,b.x+x,b.y+y,b.vx-spin*y,b.vy+spin*x,0,h,1,cs2*[1.5,1,.65][layer.k],layer.k])}area0+=layer.area}
- let x=0,y=0;for(const p of local){x+=p[0]*(p[1]-b.x);y+=p[0]*(p[2]-b.y)}let I=0;for(const p of local){p[1]-=x/b.m;p[2]-=y/b.m;I+=p[0]*((p[1]-b.x)**2+(p[2]-b.y)**2)}const omega=I?spin*.4*b.m*R*R/I:0;for(const p of local){p[3]=b.vx-omega*(p[2]-b.y);p[4]=b.vy+omega*(p[1]-b.x)}
+ let x=0,y=0;for(const p of local){x+=p[0]*(p[1]-b.x);y+=p[0]*(p[2]-b.y)}let I=0;for(const p of local){p[1]-=x/b.m;p[2]-=y/b.m;I+=p[0]*((p[1]-b.x)**2+(p[2]-b.y)**2)}const omega=b.matter?.spinExact?spin:I?spin*.4*b.m*R*R/I:0;for(const p of local){p[3]=b.vx-omega*(p[2]-b.y);p[4]=b.vy+omega*(p[1]-b.x)}
  const isolated=new Fluid();isolated.p=local;const rho=isolated.density();for(const q of local)this.p.push(q);this.cache=null;for(let i=start;i<this.p.length;i++){const p=this.p[i],f=Math.min(1,((p[1]-b.x)**2+(p[2]-b.y)**2)/R**2),over=.55*G*b.m/R*(1-f)/p[8];p[7]=Math.max(1e-30,rho[i-start]/(1+over))}if(balance)this.balance(start);return count
 }
 

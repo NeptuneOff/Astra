@@ -333,7 +333,7 @@ check("Ordinary rigid encounter automatically becomes continuous material",aw.si
 check("Auto-resolution has a dynamic step budget",aw.sim.stepBudget(400)<10);
 check("Auto-resolution survives snapshot validation",U.validate(aw.snapshot()).settings.flags.fxFluidAuto&&U.validate(aw.snapshot()).fluid.p.length===1536);
 snap.settings.flags.fxFluidAuto=false;const old=World.create(snap);old.sim.stepLimit(.01);check("Legacy rigid physics remains available",old.sim.bodies.length===2&&old.state.fluid.p.length===0);
-const large=new Fluid.Fluid();large.add({m,r:R,x:0,y:0,vx:0,vy:0},8192,.32);check("8192 SPH particles can be initialized and saved",Fluid.MAX===32768&&U.validate({...snap,bodies:[],fluid:large.snapshot()}).fluid.p.length===8192);
+const large=new Fluid.Fluid();large.add({m,r:R,x:0,y:0,vx:0,vy:0},8192,.32);check("8192 SPH particles can be initialized and saved",Fluid.MAX===65536&&U.validate({...snap,bodies:[],fluid:large.snapshot()}).fluid.p.length===8192);
 }
 console.log(count+" total regression tests");
 
@@ -395,7 +395,7 @@ const Enc=require("./encounter.js"),q=Enc.setup({mass:1,radius:6371,ratio:.25,im
 check("Custom impact preserves requested masses, radii and particle count",Math.abs(b.m/a.m-.25)<1e-14&&Math.abs(a.r*P.AU/1000-6371)<1e-9&&Math.abs(b.r*P.AU/1000-4000)<1e-9&&q.n1+q.n2===2048);
 check("Custom impact starts barycentrically at specified velocity and offset",Math.hypot(a.m*a.x+b.m*b.x,a.m*a.y+b.m*b.y)<1e-20&&Math.abs(a.m*a.vx+b.m*b.vx)<1e-20&&Math.abs((a.vx-b.vx)*P.AU/P.DAY/1000-20)<1e-10&&Math.abs((b.y-a.y)/(a.r+b.r)-.7)<1e-12);
 check("Custom impact starts without initial geometric overlap",Math.hypot(b.x-a.x,b.y-a.y)>a.r+b.r&&a.vx>b.vx);
-let rejected=false;try{Enc.setup({count:32769})}catch{rejected=true}check("Custom impact rejects invalid resolution",rejected);
+let rejected=false;try{Enc.setup({count:65537})}catch{rejected=true}check("Custom impact rejects invalid resolution",rejected);
 }
 console.log(count+" total regression tests");
 
@@ -509,12 +509,37 @@ check("SPH energy reservoirs have physical signs",e.gravity<0&&e.kinetic>0&&e.th
 console.log(count+" total regression tests");
 
 {
+const S=require("./sph-world.js"),Enc=require("./encounter.js"),q=Enc.setup({contactAngle:45,escapeRatio:1.05,spinHours:5,spinHours2:-10,count:65536});
+check("Contact calibration and high resolution",Math.abs(q.predicted.angle-45)<1e-10&&Math.abs(q.predicted.escapeRatio-1.05)<1e-12&&q.n1+q.n2===65536&&q.a.matter.spin>0&&q.b.matter.spin<0);
+const w=new S.World().reset("fluidimpact",128,{seed:1,variation:0}),m=w.metrics(),o=m.orbital;
+check("Canonical impact mass and orbital census close",Math.abs(m.mass*332946-1)<1e-12&&Math.abs(o.planet+o.disk+o.escaped+o.unclassified-m.mass)<1e-18);
+}
+console.log(count+" total regression tests");
+{
 const S=require("./sph-world.js"),Enc=require("./encounter.js"),f=S.scene("fluidimpact",32768,{seed:12345,variation:.35}),m=f.mass(),p=f.momentum();
 check("Maximum 32768-particle scenario builds valid transferable state",f.p.length===32768&&f.pack().byteLength===32768*80&&f.pack().every(Number.isFinite));
 const dt=f.step(1e-6),q=f.momentum();
 check("32768-particle SPH step preserves mass and linear momentum",dt>0&&f.pack().every(Number.isFinite)&&f.mass()===m&&Math.hypot(q.x-p.x,q.y-p.y)<1e-18);
 const v=S.validate({version:3,t:0,fluid:f.snapshot()});
 check("Maximum resolution save and restore validate",v.fluid.p.length===32768&&Enc.setup({count:32768}).n1+Enc.setup({count:32768}).n2===32768);
-let rejected=false;try{Enc.setup({count:32769})}catch{rejected=true}check("Reject particle population beyond expanded capacity",rejected);
+let rejected=false;try{Enc.setup({count:Fluid.MAX+1})}catch{rejected=true}check("Reject particle population beyond expanded capacity",rejected);
+}
+console.log(count+" total regression tests");
+
+{
+const Enc=require("./encounter.js"),D=require("./lunar-diagnostics.cjs"),S=require("./sph-world.js");
+check("Read-only lunar diagnostic synthetic regressions",D.selfTest()==="6 synthetic checks passed");
+const cases=[{}, {speed:9.5,offset:.75},{ratio:.105,speed:9.6,offset:.75}],expected=[23.369178553790828,44.765884596131016,44.926379249813486];
+check("Historical impact reference and A/B contact angles reproduced",cases.every((q,i)=>Math.abs(Enc.setup(q).predicted.angle-expected[i])<1e-8));
+check("Ambiguous, missing and impossible contact parameters rejected",[{contactAngle:45},{contactSpeed:10},{contactAngle:45,contactSpeed:0},{contactAngle:45,contactSpeed:10,escapeRatio:1},{contactAngle:89,escapeRatio:.45}].every(o=>{try{Enc.setup(o);return false}catch{return true}}));
+const o={contactAngle:45,escapeRatio:1,spinHours:5,spinHours2:-10,count:128},q=Enc.setup(o),f=S.scene("fluidcustom",128,o);
+function omega(ids){const c=D.center(f.p,ids);let I=0,L=0;for(const i of ids){const p=f.p[i],x=p[1]-c.x,y=p[2]-c.y;I+=p[0]*(x*x+y*y);L+=p[0]*(x*(p[4]-c.vy)-y*(p[3]-c.vx))}return L/I}
+const a=Array.from({length:q.n1},(_,i)=>i),b=Array.from({length:q.n2},(_,i)=>q.n1+i);
+check("Signed impact spin period is the actual discrete angular velocity",Math.abs(omega(a)-48*Math.PI/5)<1e-8&&Math.abs(omega(b)+48*Math.PI/10)<1e-8);
+const p=[[1],[1]],obj={members:[0,1],safe:true,orbit:{period:8,j:1,phase:0}};let track=D.tracks([], [obj],p,0,1);
+for(let i=1;i<=80;i++){const phase=i*Math.PI/4;track=D.tracks(track.tracks,[{...obj,orbit:{...obj.orbit,phase:Math.atan2(Math.sin(phase),Math.cos(phase))}}],p,i,track.nextId)}
+check("Ten sampled synthetic revolutions recovered and long gaps reset phase",Math.abs(track.tracks[0].phaseOrbits-10)<1e-10&&D.tracks(track.tracks,[obj],p,90,track.nextId).tracks[0].phaseOrbits===0);
+const before=JSON.stringify(f.snapshot()),diag=D.diagnostics(f,Fluid,require("./physics.js"));
+check("Lunar diagnostics do not modify particles and close mass budget",JSON.stringify(f.snapshot())===before&&Math.abs(f.mass()-diag.planet-diag.disk-diag.escaped-diag.unclassified)<1e-18);
 }
 console.log(count+" total regression tests");
