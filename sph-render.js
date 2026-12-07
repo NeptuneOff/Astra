@@ -8,6 +8,29 @@
  sample(s,now){const u=Math.max(0,Math.min(1,(now-s.start)/this.duration)),k=u*u*(3-2*u);return {x:s.x0+(s.x-s.x0)*k,y:s.y0+(s.y-s.y0)*k,r:s.r0+(s.r-s.r0)*k,active:u<1&&(s.x0!==s.x||s.y0!==s.y||s.r0!==s.r)}}
  update(groups,now){const alive=new Set();let active=false;const markers=groups.map((g,i)=>{const id=g.id??i,old=this.states.get(id);alive.add(id);let s=old;if(!s){s={x0:g.x,y0:g.y,r0:g.r,x:g.x,y:g.y,r:g.r,start:now};this.states.set(id,s)}else if(s.x!==g.x||s.y!==g.y||s.r!==g.r){const a=this.sample(s,now);s={x0:a.x,y0:a.y,r0:a.r,x:g.x,y:g.y,r:g.r,start:now};this.states.set(id,s)}const a=this.sample(s,now);active=active||a.active;return a});for(const id of this.states.keys())if(!alive.has(id))this.states.delete(id);return {markers,active}}
 }
+ class OverlayMotion{
+ constructor(tau=100){this.tau=tau;this.states=new Map();this.last=null}
+ clear(){this.states.clear();this.last=null}
+ update(entries,now,scale=1){
+  const dt=this.last===null?0:Math.max(0,Math.min(500,now-this.last));this.last=now;const alive=new Set();let active=false;
+  const values=entries.map(({id,target,tolerance,angleIndex=-1})=>{
+   alive.add(id);let s=this.states.get(id);
+   if(!s){s={value:target.slice(),velocity:target.map(()=>0),target:target.slice()};this.states.set(id,s)}
+   else{
+    for(let i=0;i<target.length;i++){
+     const w=1/(this.tau*scale),d=s.value[i]-s.target[i],v=s.velocity[i],k=v+w*d,z=Math.exp(-w*dt);
+     s.value[i]=s.target[i]+(d+k*dt)*z;s.velocity[i]=(v-w*k*dt)*z;
+     let t=target[i];if(i===angleIndex)t=s.value[i]+Math.atan2(Math.sin(2*(t-s.value[i])),Math.cos(2*(t-s.value[i])))/2;
+     s.target[i]=t;
+     const eps=tolerance[i];if(Math.abs(s.value[i]-t)<=eps&&Math.abs(s.velocity[i])*this.tau<=eps){s.value[i]=t;s.velocity[i]=0}else active=true
+    }
+   }
+   return s.value.slice()
+  });
+  for(const id of this.states.keys())if(!alive.has(id))this.states.delete(id);
+  return {values,active}
+ }
+}
  function orbitEllipse(g,host,G){
  if(!g||!host||g===host||!g.bound||!host.bound||![g.x,g.y,g.vx,g.vy,g.m,g.r,host.x,host.y,host.vx,host.vy,host.m,host.r,G].every(Number.isFinite))return null;
  const x=g.x-host.x,y=g.y-host.y,vx=g.vx-host.vx,vy=g.vy-host.vy,r=Math.hypot(x,y),mu=G*(g.m+host.m);
@@ -19,7 +42,7 @@
  return {a,b,e,angle,x:host.x-a*ex,y:host.y-a*ey,collision:a*(1-e)<=g.r+host.r};
 }
  class Renderer{
- constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false});this.w=1;this.h=1;this.ratio=1;this.sky=document.createElement("canvas");this.atlas={};for(const style of ["smooth","grains"])this.atlas[style]={material:material.map(c=>sprite(c,style==="smooth")),heat:heat.map(c=>sprite(c,style==="smooth"))};this.samples=[];this.frameMs=0;this.quality="auto";this.last=0;this.factor=1;this.visible=0;this.drawFPS=0;this.frameCount=0;this.fpsAt=performance.now();this.drawKey=null;this.drawnParticles=null;this.drawnGroups=null;this.idleSkips=0;this.surface=null;this.surfaceFailed=false;this.surfaceBackend="Sprites 2D";this.surfaceCost=0;this.surfaceSlow=0;this.markerMotion=new MarkerMotion();this.markerAnimating=false;this.displayMarkers=[]}
+ constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false});this.w=1;this.h=1;this.ratio=1;this.sky=document.createElement("canvas");this.atlas={};for(const style of ["smooth","grains"])this.atlas[style]={material:material.map(c=>sprite(c,style==="smooth")),heat:heat.map(c=>sprite(c,style==="smooth"))};this.samples=[];this.frameMs=0;this.quality="auto";this.last=0;this.factor=1;this.visible=0;this.drawFPS=0;this.frameCount=0;this.fpsAt=performance.now();this.drawKey=null;this.drawnParticles=null;this.drawnGroups=null;this.idleSkips=0;this.surface=null;this.surfaceFailed=false;this.surfaceBackend="Sprites 2D";this.surfaceCost=0;this.surfaceSlow=0;this.markerMotion=new OverlayMotion(75);this.orbitMotion=new OverlayMotion(110);this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[]}
  resize(quality=this.quality){if(quality!==this.quality){this.surfaceFailed=false;this.surfaceSlow=0;this.surfaceCost=0;this.drawKey=null}this.quality=quality;const b=this.canvas.getBoundingClientRect();this.w=Math.max(1,b.width);this.h=Math.max(1,b.height);this.ratio=quality==="eco"?1:Math.max(.7,Math.min(devicePixelRatio||1,2)*(quality==="auto"?this.factor:1));const w=Math.round(this.w*this.ratio),h=Math.round(this.h*this.ratio);if(this.canvas.width===w&&this.canvas.height===h&&this.sky.width===w&&this.sky.height===h)return;this.drawKey=null;this.canvas.width=this.sky.width=w;this.canvas.height=this.sky.height=h;this.ctx.setTransform(w/this.w,0,0,h/this.h,0,0);const s=this.sky.getContext("2d");s.fillStyle="#050914";s.fillRect(0,0,w,h);let seed=123456;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};for(let i=0;i<220;i++){const x=random()*w,y=random()*h,a=random();s.fillStyle="rgba(170,192,218,"+(.08+.45*a)+")";s.fillRect(x,y,a>.98?2:1,a>.98?2:1)}}
  drawGravityGrid(now,p,cam,strength){
  const eco=this.quality==="eco",c=this.gridCache,key=[this.w,this.h,cam.s,cam.x,cam.y,cam.angle,strength,eco],same=c&&key.every((x,i)=>x===c.key[i]);
@@ -27,12 +50,18 @@
  if(!c||moved||(!same||c.p!==p)&&now-c.last>=(eco?220:100)){const m=window.AstraGravityGrid.mesh(p,cam,this.w,this.h,strength,eco);const path=new Path2D();for(const line of m.lines){path.moveTo(line[0],line[1]);for(let i=2;i<line.length;i+=2)path.lineTo(line[i],line[i+1])}this.gridCache={key,p,last:now,path,spacing:m.spacing}}
  const ctx=this.ctx;ctx.strokeStyle=strength?"#42647d66":"#263b4d55";ctx.lineWidth=1;const g=this.gridCache,k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-this.w/2,-this.h/2);ctx.lineWidth=1/ratio;ctx.stroke(g.path);ctx.restore()
  }
- resetAggregateMarkers(){this.markerMotion.clear();this.markerAnimating=false;this.displayMarkers=[];this.drawKey=null}
+ resetAggregateMarkers(){this.markerMotion.clear();this.orbitMotion.clear();this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[];this.gridCache=null;this.drawKey=null}
+ updateOrbits(now,cam,options){
+ if(!options.orbits){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
+ const host=options.groups.find(g=>g.bound);if(!host){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
+ const valid=[];for(const g of options.groups){const ellipse=orbitEllipse(g,host,options.G);if(ellipse)valid.push({g,ellipse})}
+ const eps=Math.max(1e-15,.08/cam.s),entries=valid.map(({g,ellipse:e})=>({id:(host.id??0)+":"+(g.id??options.groups.indexOf(g)),target:[e.x,e.y,Math.log(e.a),Math.log(e.b),e.angle],tolerance:[eps,eps,1e-4,1e-4,1e-4],angleIndex:4})),motion=this.orbitMotion.update(entries,now);
+ this.orbitAnimating=motion.active;this.displayOrbits=valid.map(({g,ellipse:e},i)=>{const [x,y,a,b,angle]=motion.values[i];return {g,ellipse:{...e,x,y,a:Math.exp(a),b:Math.exp(b),angle}}});
+ }
  drawOrbits(ctx,cam,options){
  if(!options.orbits)return;
  const host=options.groups.find(g=>g.bound);if(!host)return;
- const selected=options.groups[options.selected],limit=options.trailCount??8,valid=[];
- for(const g of options.groups){const ellipse=orbitEllipse(g,host,options.G);if(ellipse)valid.push({g,ellipse})}
+ const selected=options.groups[options.selected],limit=options.trailCount??8,valid=options.animatedOrbits?this.displayOrbits:options.groups.map(g=>({g,ellipse:orbitEllipse(g,host,options.G)})).filter(q=>q.ellipse);
  const visible=valid.slice(0,limit),chosen=valid.find(q=>q.g===selected);if(chosen&&!visible.includes(chosen))visible[visible.length-1]=chosen;
  ctx.save();ctx.setLineDash([6,5]);ctx.lineCap="round";
  for(const {g,ellipse:e} of visible){const [x,y]=cam.screen(e.x,e.y,this.w,this.h),a=e.a*cam.s,b=e.b*cam.s;if(![x,y,a,b].every(Number.isFinite)||a>1e9||b<.01)continue;
@@ -53,9 +82,9 @@
  }
  ctx.restore()
  }
- draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval)return;this.last=now;const key=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,options.grid,options.gridWarp,options.gridStrength,options.labels,options.trails,options.orbits,options.trailLength,options.trailCount,options.trailBoundOnly,options.selected,options.drag?.x,options.drag?.y,options.drag?.tx,options.drag?.ty,this.quality];const gc=this.gridCache,gridDue=options.grid&&gc&&now-gc.last>=(this.quality==="eco"?220:100)&&(gc.p!==p||gc.key[2]!==cam.s||gc.key[3]!==cam.x||gc.key[4]!==cam.y||gc.key[5]!==cam.angle);if(!gridDue&&!this.markerAnimating&&this.drawnParticles===p&&this.drawnGroups===options.groups&&this.drawKey&&key.every((v,i)=>v===this.drawKey[i])){this.idleSkips++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0}return}this.drawKey=key;this.drawnParticles=p;this.drawnGroups=options.groups;const motion=this.markerMotion.update(options.groups,now);this.displayMarkers=motion.markers;this.markerAnimating=options.labels&&motion.active;const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
+ draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval)return;this.last=now;const key=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,options.grid,options.gridWarp,options.gridStrength,options.labels,options.trails,options.orbits,options.trailLength,options.trailCount,options.trailBoundOnly,options.selected,options.drag?.x,options.drag?.y,options.drag?.tx,options.drag?.ty,this.quality];const gc=this.gridCache,gridDue=options.grid&&gc&&now-gc.last>=(this.quality==="eco"?220:100)&&(gc.p!==p||gc.key[2]!==cam.s||gc.key[3]!==cam.x||gc.key[4]!==cam.y||gc.key[5]!==cam.angle);if(!gridDue&&!this.markerAnimating&&!this.orbitAnimating&&this.drawnParticles===p&&this.drawnGroups===options.groups&&this.drawKey&&key.every((v,i)=>v===this.drawKey[i])){this.idleSkips++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0}return}this.drawKey=key;this.drawnParticles=p;this.drawnGroups=options.groups;const eps=Math.max(1e-15,.06/cam.s),motion=this.markerMotion.update(options.groups.map((g,i)=>({id:g.id??i,target:[g.x,g.y,Math.log(Math.max(1e-30,g.r))],tolerance:[eps,eps,1e-4]})),now);this.displayMarkers=motion.values.map(([x,y,r])=>({x,y,r:Math.exp(r)}));this.markerAnimating=options.labels&&motion.active;this.updateOrbits(now,cam,options);const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
  if(options.grid)this.drawGravityGrid(now,p,cam,options.gridWarp===false?0:options.gridStrength??1);
- this.drawOrbits(ctx,cam,options);
+ this.drawOrbits(ctx,cam,{...options,animatedOrbits:true});
  this.drawTrails(ctx,cam,options);
  let visible=0,rendered=false;const wantsSurface=options.style==="surface"&&this.quality!=="eco";
  if(wantsSurface&&!this.surfaceFailed){try{if(!this.surface)this.surface=new window.AstraSurface();if(this.quality==="auto"&&this.surface.software)throw Error("GPU graphique logiciel");const start=performance.now();visible=this.surface.draw(p,cam,w,h,this.ratio,{...options,eco:this.quality==="auto"&&this.factor<.85});ctx.drawImage(this.surface.canvas,0,0,w,h);this.surfaceCost=.8*this.surfaceCost+.2*(performance.now()-start);this.surfaceBackend="WebGL2 · surface continue";rendered=true;
@@ -69,6 +98,6 @@
  this.frameMs=.9*this.frameMs+.1*(performance.now()-t);this.frameCount++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0;if(this.quality==="auto"){const old=this.factor;if(this.frameMs>15)this.factor=Math.max(.7,this.factor-.1);else if(this.frameMs<7)this.factor=Math.min(1,this.factor+.05);if(old!==this.factor)this.resize()}}
  }
  }
- if(typeof module!=="undefined"){module.exports=MarkerMotion;module.exports.orbitEllipse=orbitEllipse}
+ if(typeof module!=="undefined"){module.exports=MarkerMotion;module.exports.orbitEllipse=orbitEllipse;module.exports.OverlayMotion=OverlayMotion}
  if(typeof window!=="undefined"){window.AstraSPHRenderer=Renderer;window.AstraMarkerMotion=MarkerMotion}
 })();
