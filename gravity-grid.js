@@ -19,7 +19,7 @@ function createGravityGrid(P){
   const k=SI*scale*scale,level=.34*clamp(strength,0,2),softened=src.map(q=>({...q,sigma2:Math.max((spacing*1.45)**2,Math.min((spacing*4)**2,q.soft2*2))}));
   for(const q of softened){let local=0;for(const b of softened){const d2=(q.x-b.x)**2+(q.y-b.y)**2;local+=b.m*Math.exp(-d2/(2*q.sigma2))}
    const acceleration=k*local/q.sigma2,response=acceleration/(acceleration+.025);q.alpha=level*response*q.m/Math.max(local,q.m,1e-100)}
-  return softened.filter(q=>q.alpha>1e-7).sort((a,b)=>a.x-b.x||a.y-b.y)
+  return softened.filter(q=>q.alpha>1e-7)
  }
  function warp(x,y,src,scale,spacing,strength,prepared=null){if(strength<=0||!src.length)return [x,y];const q=prepared||prepareWarp(src,scale,spacing,strength);
   for(const a of q){const dx=a.x-x,dy=a.y-y,r2=dx*dx+dy*dy,f=a.alpha*a.sigma2/(a.sigma2+r2);x+=dx*f;y+=dy*f}
