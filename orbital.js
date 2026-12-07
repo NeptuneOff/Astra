@@ -4,7 +4,7 @@ function createOrbital(P,M,C,T,D,A,Diag){
  const supported=["fxTides","fxDrag","fxLayered","fxAblation","fxXUV","fxRelativity","fxRadiation","fxComets","fxEscape","fxGW","fxJ2"];
  const defaults={Mercure:5.03e-5,"Vénus":4.46e-6,Terre:1.08262668e-3,Mars:1.96045e-3,Jupiter:.0146966,Saturne:.0162907,Uranus:.00334343,Neptune:.003411,Soleil:2.2e-7,Lune:2.034e-4};
  function config(raw){return Object.fromEntries(supported.map(k=>[k,raw?.[k]===true]))}
- function j2(b){return M.init(b).type==="blackhole"?0:Math.max(0,Math.min(.2,Number.isFinite(b.matter.j2)?b.matter.j2:defaults[b.name]||0))}
+ function j2(b){const m=M.init(b);if(m.type==="blackhole")return 0;if(!Number.isFinite(m.j2))m.j2=defaults[b.name]||0;return Math.max(0,Math.min(.2,m.j2))}
  function quadrupole(bodies,acc){let potential=0;for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){let a=bodies[i],b=bodies[j],x=b.x-a.x,y=b.y-a.y,r2=x*x+y*y,r=Math.sqrt(r2);if(r<=a.r+b.r)continue;const K=j2(a)*a.r*a.r+j2(b)*b.r*b.r;if(!K)continue;potential-=.5*G*a.m*b.m*K/(r2*r);if(acc){const f=1.5*G*K/(r2*r2*r);acc[i].x+=f*b.m*x;acc[i].y+=f*b.m*y;acc[j].x-=f*a.m*x;acc[j].y-=f*a.m*y}}return potential}
  function attach(engine,getFlags){
   const flags=()=>config(typeof getFlags==="function"?getFlags():getFlags);
