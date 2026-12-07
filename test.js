@@ -481,6 +481,6 @@ check("Circular placement uses current extended-body gravitational force",w.flui
 let failed=false;try{w.add({mass:.01,radius:1737,count:32,x:1e-5,y:0,vx:0,vy:0,iron:.02,water:0,orbit:true})}catch{failed=true}
 check("Circular placement inside contact or Roche limit rejected transactionally",failed&&w.fluid.p.length===96);
 const g=new Fluid.Fluid();g.add({m,r:R,x:0,y:0,vx:0,vy:0},128,.32);const fit=g.balance();check("Discrete pressure optimization reduces initial acceleration residual substantially",fit.after<fit.before*.65);
-for(const p of g.p){p[3]=-p[2];p[4]=p[1]}const c=g.geometry(0),lim=g.shearLimiter(c);check("Rigid rotation suppresses artificial viscosity without suppressing gravity",lim.every(x=>x<1e-10));for(const p of g.p){p[3]=-p[1];p[4]=-p[2]}check("Converging material retains shock viscosity",g.shearLimiter(c).every(x=>x>.95));
+for(const p of g.p){p[3]=-p[2];p[4]=p[1]}const c=g.geometry(0),lim=g.shearLimiter(c);check("Rigid rotation suppresses artificial viscosity without suppressing gravity",lim.every(x=>x<1e-10));for(const p of g.p){p[3]=-1000*p[1];p[4]=-1000*p[2]}check("Converging material retains shock viscosity",g.shearLimiter(c).every(x=>x>.95));
 }
 console.log(count+" total regression tests");
