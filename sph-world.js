@@ -31,17 +31,41 @@ function scene(name,n=1024,options={}){
 }
 function validate(raw){if(!raw||typeof raw!=="object")throw Error("Sauvegarde invalide");if(raw.bodies?.length||raw.cloud?.p?.length||raw.tracers?.length)throw Error("Cette sauvegarde contient des corps non SPH. Importer une scène uniquement particulaire.");const data=raw.fluid||raw;if(!Array.isArray(data.p))throw Error("Matière SPH absente");const t=raw.t??0;if(!Number.isFinite(t)||t<0)throw Error("Temps invalide");return {version:3,t,...settings(raw),fluid:F.validate(data),cam:raw.cam,scene:scenes.includes(raw.scene)?raw.scene:"empty"}}
 function classify(f,groups=f.clusters(true,true)){const host=groups.find(q=>q.bound),out={planet:0,disk:0,escaped:0,outsideRoche:0,circularizable:0,unclassified:0,Lplanet:0,Ldisk:0,Lescaped:0,roche:0};if(!host){out.unclassified=f.mass();return out}const members=new Set(host.members),mu=G*host.m;out.roche=2.44*host.r;for(let i=0;i<f.p.length;i++){const p=f.p[i],x=p[1]-host.x,y=p[2]-host.y,vx=p[3]-host.vx,vy=p[4]-host.vy,r=Math.max(1e-30,Math.hypot(x,y)),j=x*vy-y*vx,E=.5*(vx*vx+vy*vy)-mu/r;if(members.has(i)){out.planet+=p[0];out.Lplanet+=p[0]*j}else if(E>=0){out.escaped+=p[0];out.Lescaped+=p[0]*j}else{out.disk+=p[0];out.Ldisk+=p[0]*j;const e=Math.sqrt(Math.max(0,1+2*E*j*j/(mu*mu))),peri=j*j/(mu*(1+e));if(peri>out.roche)out.outsideRoche+=p[0];if(j*j/mu>out.roche)out.circularizable+=p[0]}}return out}
+class AggregateTracker{
+ constructor(){this.nextId=1;this.previous=[];this.owner=new Int32Array(0);this.time=null}
+ clear(){this.previous=[];this.owner=new Int32Array(0);this.time=null}
+ update(p,groups,t){
+  if(this.time!==null&&(t<this.time||p.length<this.owner.length))this.clear();
+  const matches=[];
+  for(let j=0;j<groups.length;j++){
+   const g=groups[j],overlap=new Map();
+   for(const i of g.members){if(i>=this.owner.length)continue;const k=this.owner[i];if(k>=0)overlap.set(k,(overlap.get(k)||0)+p[i][0])}
+   for(const [k,m] of overlap){const old=this.previous[k],score=m/Math.max(old.m,g.m,1e-100);if(score>=.5)matches.push({k,j,score,m})}
+  }
+  matches.sort((a,b)=>b.score-a.score||b.m-a.m||a.k-b.k||a.j-b.j);
+  const used=new Set(),byGroup=new Map();for(const q of matches){if(used.has(q.k)||byGroup.has(q.j))continue;used.add(q.k);byGroup.set(q.j,this.previous[q.k])}
+  const owner=new Int32Array(p.length);owner.fill(-1);const next=[];
+  for(let j=0;j<groups.length;j++){
+   const g=groups[j],old=byGroup.get(j),id=old?.id??this.nextId++,trail=old?old.trail.slice():[],last=trail[trail.length-1],point=[g.x,g.y,t];
+   if(!last)trail.push(point);else if(t===last[2])trail[trail.length-1]=point;else if(Math.hypot(g.x-last[0],g.y-last[1])>=Math.max(1e-12,g.r*.015)||t-last[2]>=1/1440)trail.push(point);
+   if(trail.length>256)trail.splice(0,trail.length-256);
+   next.push({id,m:g.m,trail});for(const i of g.members)owner[i]=j;
+  }
+  this.previous=next;this.owner=owner;this.time=t;
+  return groups.map(({members,...g},j)=>({...g,id:next[j].id,trail:next[j].trail}));
+ }
+}
 class World{
- constructor(){this.fluid=new F.Fluid();this.t=0;this.seed=0;this.variation=0;this.initial=0;this.lastMetrics=null}
- reset(name,n,options={}){const f=scene(name,n,options);Object.assign(this,settings(options));this.fluid=f;this.t=0;this.initial=f.energy();this.lastMetrics=null;return this}
- restore(raw){const d=validate(raw);this.fluid.restore(d.fluid);this.t=d.t;this.seed=d.seed;this.variation=d.variation;this.initial=this.fluid.energy();this.lastMetrics=null;return this}
+ constructor(){this.fluid=new F.Fluid();this.t=0;this.seed=0;this.variation=0;this.initial=0;this.lastMetrics=null;this.aggregateTracker=new AggregateTracker()}
+ reset(name,n,options={}){const f=scene(name,n,options);Object.assign(this,settings(options));this.fluid=f;this.aggregateTracker.clear();this.t=0;this.initial=f.energy();this.lastMetrics=null;return this}
+ restore(raw){const d=validate(raw);this.fluid.restore(d.fluid);this.aggregateTracker.clear();this.t=d.t;this.seed=d.seed;this.variation=d.variation;this.initial=this.fluid.energy();this.lastMetrics=null;return this}
  snapshot(){return {version:3,t:this.t,seed:this.seed,variation:this.variation,fluid:this.fluid.snapshot()}}
  add(o){const {mass,radius,count,x,y,vx,vy,iron,water}=o;if(![mass,radius,count,x,y,vx,vy,iron,water].every(Number.isFinite)||mass<=0||mass>100||radius<1||radius>100000||!Number.isInteger(count)||count<32||iron<0||water<0||iron+water>1)throw Error("Paramètres de matière invalides");const f=this.fluid;if(o.orbit){const host=f.clusters(true,true).find(q=>q.bound);if(!host)throw Error("Aucun agrégat lié pour cette orbite");const rr=radius*1000/AU,d=Math.hypot(x-host.x,y-host.y),roche=2.44*rr*Math.cbrt(host.m/(mass*ME));if(d<=Math.max(host.r+rr,roche))throw Error("Orbite trop proche : collision ou marées probables. Éloigner le corps ou utiliser le vecteur manuel.");const added=new F.Fluid();added.add({m:mass*ME,r:rr,x,y,vx:0,vy:0},count,iron,{iron,water,rock:1-iron-water},true);if(f.p.length+count>F.MAX)throw Error("Capacité SPH atteinte");const q=circular(host.members.map(i=>f.p[i]),added.p);for(const p of added.p){p[3]+=host.vx-q.dy/q.r*q.speed;p[4]+=host.vy+q.dx/q.r*q.speed}for(const p of added.p)f.p.push(p);f.cache=null;f.verlet=null}else f.add({m:mass*ME,r:radius*1000/AU,x,y,vx,vy},count,iron,{iron,water,rock:1-iron-water},true);this.initial=f.energy();this.lastMetrics=null}
- refine(){const before=this.fluid.energy(),q=this.fluid.refine();if(q.added){q.energyJump=this.fluid.energy()-before;this.lastMetrics=null}return q}
+ refine(){const before=this.fluid.energy(),q=this.fluid.refine();if(q.added){this.aggregateTracker.clear();q.energyJump=this.fluid.energy()-before;this.lastMetrics=null}return q}
  advance(seconds,budget=8,clock=()=>0){if(!Number.isFinite(seconds)||seconds<=0||seconds>1e8)throw Error("Durée invalide");let left=seconds/DAY,steps=0,t0=clock();while(left>1e-12&&steps<budget){const dt=this.fluid.step(left);if(!Number.isFinite(dt)||dt<=1e-12)break;this.t+=dt;left-=dt;steps++;if(clock()-t0>=55)break}return {steps,advanced:seconds-left*DAY,limited:left*DAY>1e-5,ms:clock()-t0}}
- metrics(){const f=this.fluid,components=f.energyComponents(),energy=components.total,all=f.clusters(true,true),orbital=classify(f,all),groups=all.filter(q=>q.count>=4).slice(0,40).map(({members,...q})=>q);return {mass:f.mass(),energy,components,orbital,drift:this.initial?(energy-this.initial)/Math.abs(this.initial):0,groups,builds:f.neighbourBuilds,reuses:f.neighbourReuses,stats:f.stats||null}}
+ metrics(){const f=this.fluid,components=f.energyComponents(),energy=components.total,all=f.clusters(true,true),orbital=classify(f,all),groups=this.aggregateTracker.update(f.p,all.filter(q=>q.count>=4).slice(0,40),this.t);return {mass:f.mass(),energy,components,orbital,drift:this.initial?(energy-this.initial)/Math.abs(this.initial):0,groups,builds:f.neighbourBuilds,reuses:f.neighbourReuses,stats:f.stats||null}}
 }
-return {World,scene,validate,kinds,scenes,rng,settings,circular,classify}
+return {World,scene,validate,kinds,scenes,rng,settings,circular,classify,AggregateTracker}
 }
 if(typeof module!=="undefined")module.exports=createSPHWorld(require("./physics.js"),require("./fluid.js"),require("./encounter.js"));
 if(typeof window!=="undefined")window.AstraSPHWorld=createSPHWorld(window.AstraPhysics,window.AstraFluid,window.AstraEncounter);
