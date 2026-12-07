@@ -109,6 +109,14 @@ const assert=require("node:assert/strict");
   if(await page.locator("#fluidSatellite").isEnabled()){await page.locator("#fluidSatellite").click();assert.match(await page.locator("#targetMode").textContent(),/Satellite candidat/)}
   await page.locator("#scenario").selectOption("earth");
   console.log("SPH debris disk, bound structure telemetry, refinement and camera passed");
+  await page.locator("#collisionOpen").click();await page.locator("#quickResolution").selectOption("1024");await page.locator("#quickPlay").uncheck();await page.locator('[data-scene="fluidimpact"]').click();await page.locator("#sphDock").waitFor();
+  assert.match(await page.locator("#dockCount").textContent(),/1.?024/);assert.equal(await page.locator("#pauseCam").getAttribute("aria-label"),"Reprendre");
+  await page.locator("#dockHeat").click();assert.equal(await page.locator("#fluidColor").inputValue(),"heat");await page.locator("#dockFold").click();assert.equal(await page.locator("#dockBody").isVisible(),false);await page.locator("#dockFold").click();await page.locator("#dockFocus").click();
+  await page.locator("#pauseCam").click();await page.waitForFunction(()=>document.querySelector("#liveWorkerStatus").textContent.includes("Worker actif"));assert.match(await page.locator("#dockCount").textContent(),/1.?024/);await page.locator("#pauseCam").click();
+  await page.locator("#settingsOpen").click();await page.locator("#renderQuality").selectOption("eco");assert.match(await page.locator("#renderStatus").textContent(),/30 FPS/);await page.locator("#renderQuality").selectOption("full");await page.locator("#settingsClose").click();
+  await page.locator("#scenario").selectOption("earth");assert.equal(await page.locator("#sphDock").isVisible(),false);
+  console.log("Quick particle launcher, scene dock, packed Worker and render quality passed");
+
 
 
 
@@ -118,7 +126,7 @@ const assert=require("node:assert/strict");
   const gpuResult=await page.evaluate(async()=>{if(!navigator.gpu)return "unsupported";const adapter=await navigator.gpu.requestAdapter();if(!adapter)return "no-adapter";const p=[{x:-1,y:0,vx:0,vy:-.3,m:.5,group:-1},{x:1,y:0,vx:0,vy:.3,m:.5,group:1}];const g=await window.AstraGPU.create(p,{dt:.006,soft:.025});try{const q=await g.step();if(!Array.from(q.state).every(Number.isFinite)||q.state[0]<=-1)throw Error("GPU integration incorrect");return "computed"}finally{g.dispose()}});console.log("WebGPU validation: "+gpuResult);
   await page.screenshot({path:"astra-desktop.png"});
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
-  mobile.on("pageerror",e=>errors.push(String(e)));await mobile.goto("http://127.0.0.1:8174");await mobile.locator("#focusCam").waitFor();await mobile.locator("#toggleRight").click();await mobile.locator("#objects button").first().waitFor();await mobile.locator("#toggleRight").click();await mobile.screenshot({path:"astra-mobile.png"});
+  mobile.on("pageerror",e=>errors.push(String(e)));await mobile.goto("http://127.0.0.1:8174");await mobile.locator("#focusCam").waitFor();await mobile.locator("#toggleRight").click();await mobile.locator("#objects button").first().waitFor();await mobile.locator("#toggleRight").click();await mobile.locator("#collisionOpen").click();await mobile.locator("#quickResolution").selectOption("1024");await mobile.locator("#quickPlay").uncheck();await mobile.locator('[data-scene="fluidimpact"]').click();await mobile.locator("#sphDock").waitFor();await mobile.locator("#dockFold").click();await mobile.screenshot({path:"astra-mobile.png"});
   assert.deepEqual(errors,[]);console.log("Chromium desktop/mobile interaction tests passed");
  }finally{if(browser)await browser.close();server.kill()}
 })().catch(e=>{console.error(e);process.exitCode=1});
