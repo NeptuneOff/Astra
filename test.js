@@ -214,3 +214,21 @@ film.play();film.advance(4);check("Cinematic playback stops at endpoint",!film.r
 const filmSave=U.snapshot(new P.Engine([traceHost]),new Camera(),traceHost.id,0);filmSave.flight=film.frames;
 check("Cinematic path survives universe validation",U.validate(filmSave).flight.length===2);
 console.log(count+" total regression tests");
+
+const Replay=require("./replay.js");
+const repEngine=P.scenario("earth"),repCamera=new Camera(),repInitial=U.snapshot(repEngine,repCamera,repEngine.bodies[0].id,0);repInitial.weatherAccum=.12;
+const archive=new Replay.Replay();archive.start(repInitial,0);repEngine.advance(.1);const repMiddle=U.snapshot(repEngine,repCamera,repEngine.bodies[0].id,0);
+check("Replay sampling interval",!archive.capture(repMiddle,20)&&archive.capture(repMiddle,100));
+repEngine.advance(.1);const repFinal=U.snapshot(repEngine,repCamera,repEngine.bodies[0].id,0);archive.capture(repFinal,200);archive.stop();
+check("Replay captures exact past body state",archive.at(0).bodies[0].x===repInitial.bodies[0].x&&archive.at(2).bodies[1].x===repFinal.bodies[1].x);
+const importedReplay=new Replay.Replay();importedReplay.decode(archive.encode(),U.validate);check("Replay import preserves sampled state and accumulator",importedReplay.frames.length===3&&importedReplay.at(0).weatherAccum===.12&&importedReplay.at(1).bodies[1].x===repMiddle.bodies[1].x);
+const mutableFrame=importedReplay.at(1);mutableFrame.bodies[0].x=123;check("Replay frame is immutable across previews",importedReplay.at(1).bodies[0].x===repMiddle.bodies[0].x);
+let badReplay=false;try{const bad=JSON.parse(archive.encode());bad.frames.reverse();importedReplay.decode(JSON.stringify(bad),U.validate)}catch{badReplay=true}check("Replay rejects decreasing timestamps without replacing archive",badReplay&&importedReplay.frames.length===3);
+let capReplay=new Replay.Replay();capReplay.start({t:0,payload:"x".repeat(6100000)},0);check("Replay memory cap rejects oversized state",!capReplay.recording&&!capReplay.frames.length);
+function runFixed(snapshot){const engine=new P.Engine(U.clone(snapshot.bodies));engine.t=snapshot.t;Orbital.attach(engine,{fxJ2:true});const run=new Replay.Run(engine.t,1.3,.1);let thermal=0;while(!run.finished)run.advance(engine,64,dt=>{thermal+=dt;require("./climate.js").advance(engine.bodies,dt);M.advance(engine.bodies,dt)});return {engine,run,thermal}}
+const ra=runFixed(repInitial),rb=runFixed(repInitial);
+check("Fixed run reaches requested time",Math.abs(ra.engine.t-1.3)<1e-12&&Math.abs(ra.thermal-1.3)<1e-12&&ra.run.finished);
+check("Fixed run reproducible from identical snapshot",JSON.stringify(ra.engine.bodies)===JSON.stringify(rb.engine.bodies)&&ra.run.calls===rb.run.calls);
+const superStart=Lab.scenarios("supernova").bodies[0],superA=U.clone(superStart),superB=U.clone(superStart),dynReplay=require("./dynamics.js"),outA=dynReplay.starState(superA,1e7,20,true),outB=dynReplay.starState(superB,1e7,20,true);
+check("Reproducible stellar ejecta IDs",outA.debris.length>0&&JSON.stringify(outA.debris)===JSON.stringify(outB.debris));
+console.log(count+" total regression tests");
