@@ -102,6 +102,10 @@ const assert=require("node:assert/strict");
   await page.locator("#fluidResolution").selectOption("4096");await page.locator("#scenario").selectOption("fluidimpact");assert.match(await page.locator("#telemetry").textContent(),/Particules SPH4096/);
   await page.locator("#scenario").selectOption("earth");
   console.log("Automatic material resolution and high resolution scene passed");
+  await page.locator("#fluidResolution").selectOption("1024");await page.locator("#scenario").selectOption("fluidmoon");assert.match(await page.locator("#telemetry").textContent(),/Particules SPH1024/);assert.match(await page.locator("#telemetry").textContent(),/Agrégats liés/);assert.match(await page.locator("#telemetry").textContent(),/Satellites candidats/);
+  await page.locator("#stepCam").click();await page.locator("#fluidFocusCam").click();await page.locator("#scenario").selectOption("earth");
+  console.log("SPH debris disk, bound structure telemetry and camera passed");
+
 
 
 
