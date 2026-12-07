@@ -23,11 +23,14 @@ function gravity(root,p,ax,ay,theta=.45){let E=0,exact=0,approx=0;if(!root)retur
  if(a.ids&&b.ids){for(const i of a.ids)for(const j of b.ids)pair(i,j)}else if(!a.ids&&(b.ids||a.size>=b.size))for(const k of a.kids)visit(k,b);else for(const k of b.kids)visit(a,k)}
  if(ax){function reset(a){a.ax=0;a.ay=0;if(a.kids)for(const k of a.kids)reset(k)}reset(root)}visit(root,root);if(ax){function spread(a,x,y){x+=a.ax;y+=a.ay;if(a.ids)for(const i of a.ids){ax[i]+=x;ay[i]+=y}else for(const k of a.kids)spread(k,x,y)}spread(root,0,0)}return {E,exact,approx}}
 
+function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.length/10>MAX)throw Error("Buffer SPH invalide");const p=[];for(let i=0;i<data.length;i+=10)p.push(Array.from(data.subarray(i,i+10)));return {p}}
 class Fluid{
 constructor(){this.p=[];this.cache=null}
 clear(){this.p=[];this.cache=null}
 restore(d){this.p=validate(d).p;this.cache=null}
 snapshot(){return {p:this.p.map(p=>p.slice())}}
+pack(){const data=new Float64Array(this.p.length*10);for(let i=0;i<this.p.length;i++)data.set(this.p[i],i*10);return data}
+
 mass(){return this.p.reduce((s,p)=>s+p[0],0)}
 momentum(){return this.p.reduce((s,p)=>({x:s.x+p[0]*p[3],y:s.y+p[0]*p[4],L:s.L+p[0]*(p[1]*p[4]-p[2]*p[3])}),{x:0,y:0,L:0})}
 density(root=tree(this.p)){const p=this.p,rho=new Float64Array(p.length);for(let i=0;i<p.length;i++)rho[i]=p[i][0]*W(0,p[i][6]);pairs(root,p,(i,j,dx,dy,r,h)=>{const w=W(r,h);rho[i]+=p[j][0]*w;rho[j]+=p[i][0]*w});return rho}
@@ -56,8 +59,9 @@ balance(start=0,end=this.p.length){
  for(let i=0;i<n;i++)p[i][7]=ref[i]*(1-blend)+target[i]*blend;this.cache=null;return {before,after:best,blend}
 }
 geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){const root=tree(p),rho=new Float64Array(n);for(let i=0;i<n;i++)rho[i]=p[i][0]*W(0,p[i][6]);let neighbours=[];const count=pairs(root,p,(i,j,dx,dy,r,h)=>{const w=W(r,h);rho[i]+=p[j][0]*w;rho[j]+=p[i][0]*w;if(neighbours){if(neighbours.length>=1800000)neighbours=null;else neighbours.push(i,j,dx,dy,r,h)}});this.cache={p,root,rho,neighbours,count,grav:new Map()}}const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=gravity(c.root,p,ax,ay,theta);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
-forces(bodies=[],theta=this.p.length<=256?0:.45){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=g0.ax.slice(),ay=g0.ay.slice(),du=new Float64Array(n),pressure=p.map((q,i)=>q[8]*Math.max(0,rho[i]-q[7])+.4*rho[i]*q[5]),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count};
-const hydroPair=(i,j,dx,dy,r,h)=>{if(!r)return;const a=p[i],b=p[j],vx=a[3]-b[3],vy=a[4]-b[4],dot=vx*dx+vy*dy,mu=h*dot/(r*r+.01*h*h),c=Math.sqrt(Math.max(a[8],b[8])+.56*Math.max(a[5],b[5])),vis=dot<0?(-c*mu+2*mu*mu)/((rho[i]+rho[j])/2):0,g=grad(r,h)/r,f=-(pressure[i]/rho[i]**2+pressure[j]/rho[j]**2+vis)*g,thermal=-(.4*a[5]/rho[i]+.4*b[5]/rho[j]+vis)*g,work=-.5*thermal*dot;du[i]+=b[0]*work;du[j]+=a[0]*work;ax[i]+=b[0]*f*dx;ay[i]+=b[0]*f*dy;ax[j]-=a[0]*f*dx;ay[j]-=a[0]*f*dy};if(c.neighbours){const q=c.neighbours;for(let k=0;k<q.length;k+=6)hydroPair(q[k],q[k+1],q[k+2],q[k+3],q[k+4],q[k+5])}else pairs(root,p,hydroPair);
+forces(bodies=[],theta=this.p.length<=256?0:.45){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=g0.ax.slice(),ay=g0.ay.slice(),du=new Float64Array(n),pressure=new Float64Array(n),thermalPressure=new Float64Array(n),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count};
+for(let i=0;i<n;i++){const q=p[i],inv=1/rho[i];thermalPressure[i]=.4*q[5]*inv;pressure[i]=q[8]*Math.max(0,rho[i]-q[7])*inv*inv+thermalPressure[i]}
+const hydroPair=(i,j,dx,dy,r,h)=>{if(!r)return;const a=p[i],b=p[j],vx=a[3]-b[3],vy=a[4]-b[4],dot=vx*dx+vy*dy,mu=h*dot/(r*r+.01*h*h),vis=dot<0?(-Math.sqrt(Math.max(a[8],b[8])+.56*Math.max(a[5],b[5]))*mu+2*mu*mu)/((rho[i]+rho[j])/2):0,g=grad(r,h)/r,f=-(pressure[i]+pressure[j]+vis)*g,thermal=-(thermalPressure[i]+thermalPressure[j]+vis)*g,work=-.5*thermal*dot;du[i]+=b[0]*work;du[j]+=a[0]*work;ax[i]+=b[0]*f*dx;ay[i]+=b[0]*f*dy;ax[j]-=a[0]*f*dx;ay[j]-=a[0]*f*dy};if(c.neighbours){const q=c.neighbours;for(let k=0;k<q.length;k+=6)hydroPair(q[k],q[k+1],q[k+2],q[k+3],q[k+4],q[k+5])}else pairs(root,p,hydroPair);
 for(let i=0;i<n;i++){const a=p[i];for(let j=0;j<bodies.length;j++){const b=bodies[j],dx=b.x-a[1],dy=b.y-a[2],soft=Math.max(b.r,a[6]*.4),f=G/Math.pow(dx*dx+dy*dy+soft*soft,1.5);ax[i]+=b.m*f*dx;ay[i]+=b.m*f*dy;ba[j].x-=a[0]*f*dx;ba[j].y-=a[0]*f*dy}}this.stats=stats;return {ax,ay,du,rho,ba,stats}}
 limit(bodies,max){let h=max;if(!this.p.length)return h;const p=this.p,c=this.geometry(p.length<=256?0:.45),signal=new Float64Array(p.length),g=c.grav.values().next().value;for(let i=0;i<p.length;i++)signal[i]=Math.sqrt(p[i][8]+.56*p[i][5]);const visit=(i,j,dx,dy,r,H)=>{if(!r)return;const a=p[i],b=p[j],v=Math.max(0,-((a[3]-b[3])*dx+(a[4]-b[4])*dy)/r),s=.5*(Math.sqrt(a[8]+.56*a[5])+Math.sqrt(b[8]+.56*b[5]))+1.5*v;signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)};if(c.neighbours){const q=c.neighbours;for(let k=0;k<q.length;k+=6)visit(q[k],q[k+1],q[k+2],q[k+3],q[k+4],q[k+5])}else pairs(c.root,p,visit);
  for(let i=0;i<p.length;i++){const q=p[i];h=Math.min(h,.12*q[6]/Math.max(signal[i],1e-30),.12*Math.sqrt(q[6]/Math.max(1e-30,Math.hypot(g.ax[i],g.ay[i]))));for(const b of bodies){const r=Math.max(b.r,q[6],Math.hypot(b.x-q[1],b.y-q[2])),v=Math.hypot(b.vx-q[3],b.vy-q[4]);h=Math.min(h,.06*Math.sqrt(r**3/(G*b.m)),v?.08*r/v:Infinity)}}return h}
@@ -80,7 +84,7 @@ crossEnergy(cloud){let E=0;for(const a of this.p)for(const b of cloud)E-=G*a[0]*
 drift(dt){this.cache=null;for(const p of this.p){p[1]+=p[3]*dt;p[2]+=p[4]*dt}}
 energy(bodies=[]){if(!this.p.length)return 0;const theta=this.p.length<=256?0:.45,c=this.geometry(theta),rho=c.rho;let E=c.grav.get(theta).stats.E;for(let i=0;i<this.p.length;i++){const a=this.p[i];const q=Math.max(1,rho[i]/a[7]),cold=a[8]*(Math.log(q)+1/q-1);E+=a[0]*(.5*(a[3]**2+a[4]**2)+a[5]+cold);for(const b of bodies)E-=G*a[0]*b.m/Math.hypot(a[1]-b.x,a[2]-b.y,Math.max(b.r,a[6]*.4))}return E}
 }
-return {Fluid,validate,MAX,W,grad,tree,pairs,gravity}
+return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity}
 }
 if(typeof module!=="undefined")module.exports=createFluid(require("./physics.js"));
 if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics);
