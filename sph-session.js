@@ -1,6 +1,6 @@
 "use strict";
 function createSPHSession(World,F,clock=()=>performance.now()){
- const world=new World.World();let diagnostics=null,lastDiag=-Infinity;
+ const world=new World.World();let diagnostics=null,lastDiag=-Infinity,diagnosticMs=0;
  function handle(d){
   let advance=null,refinement=null;
   switch(d.type){
@@ -13,8 +13,8 @@ function createSPHSession(World,F,clock=()=>performance.now()){
   }
   return result(d,advance,refinement)
  }
- function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=diagnosticInterval){diagnostics=world.metrics();lastDiag=now}
-  return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,now-lastDiag),advance,refinement}
+ function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=diagnosticInterval){diagnostics=world.metrics();diagnosticMs=clock()-now;lastDiag=clock()}
+  return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,clock()-lastDiag),diagnosticMs,advance,refinement}
  }
  handle.world=world;handle.result=result;return handle;
 }
