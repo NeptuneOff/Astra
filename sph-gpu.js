@@ -12,6 +12,7 @@ struct Force { a:vec2<f32>, du:f32, limit:f32 }
 @group(0) @binding(4) var<uniform> params:Params;
 @group(0) @binding(5) var<storage,read_write> heads:array<atomic<u32>>;
 @group(0) @binding(6) var<storage,read_write> links:array<u32>;
+@group(0) @binding(7) var<storage,read_write> gravities:array<vec2<f32>>;
 var<workgroup> tile:array<vec4<f32>,64>;
 var<workgroup> minima:array<f32,64>;
 fn kernel(r:f32,h:f32)->f32{
@@ -50,7 +51,7 @@ fn density(@builtin(global_invocation_id) id:vec3<u32>){
  rho[i]=vec4<f32>(ra,pa,ta,sqrt(a.cs2+0.56*a.u));
 }
 @compute @workgroup_size(64)
-fn acceleration(@builtin(global_invocation_id) id:vec3<u32>,@builtin(local_invocation_index) lane:u32){
+fn gravityPass(@builtin(global_invocation_id) id:vec3<u32>,@builtin(local_invocation_index) lane:u32){
  let i=id.x;let valid=i<params.n;let idx=min(i,params.n-1u);let a=state[idx];var grav=vec2<f32>(0.0);
  for(var base=0u;base<params.n;base+=64u){
   let j=min(base+lane,params.n-1u);let q=state[j];tile[lane]=vec4<f32>(q.pos,q.mass,q.h);workgroupBarrier();
@@ -59,8 +60,13 @@ fn acceleration(@builtin(global_invocation_id) id:vec3<u32>,@builtin(local_invoc
   }
   workgroupBarrier();
  }
- if(!valid){return;}
- let ca=rho[i];var signal=ca.w;var hydro=vec2<f32>(0.0);var du=0.0;let cellA=cell(a.pos);let last=i32(params.side)-1;
+ if(valid){gravities[i]=grav;}
+}
+@compute @workgroup_size(64)
+fn refreshPressure(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.n){return;}let a=state[i];let ra=rho[i].x;let ta=0.4*a.u/ra;rho[i]=vec4<f32>(ra,a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta,ta,sqrt(a.cs2+0.56*a.u));}
+@compute @workgroup_size(64)
+fn acceleration(@builtin(global_invocation_id) id:vec3<u32>){
+ let i=id.x;if(i>=params.n){return;}let a=state[i];let grav=gravities[i];let ca=rho[i];var signal=ca.w;var hydro=vec2<f32>(0.0);var du=0.0;let cellA=cell(a.pos);let last=i32(params.side)-1;
  for(var y=max(0,cellA.y-1);y<=min(last,cellA.y+1);y++){
   for(var x=max(0,cellA.x-1);x<=min(last,cellA.x+1);x++){
    for(var j=atomicLoad(&heads[cellIndex(x,y)]);j!=0xffffffffu;j=links[j]){
@@ -114,13 +120,16 @@ async function create(gpu=globalThis.navigator?.gpu){
  const device=await adapter.requestDevice();let dead=false,slot=null;device.lost.then(()=>dead=true);device.addEventListener?.("uncapturederror",()=>dead=true);
  try{
  const mod=device.createShaderModule({code:SHADER});if(mod.getCompilationInfo){const info=await mod.getCompilationInfo(),errors=info.messages.filter(x=>x.type==="error");if(errors.length)throw Error(errors.map(x=>x.message).join("; "))}
- const U=GPUBufferUsage,visibility=GPUShaderStage.COMPUTE,layout=device.createBindGroupLayout({entries:[0,1,2,3,4,5,6].map(binding=>({binding,visibility,buffer:{type:binding===4?"uniform":"storage"}}))}),pipelineLayout=device.createPipelineLayout({bindGroupLayouts:[layout]});
- const pipelines={};for(const entryPoint of ["clearGrid","buildGrid","density","acceleration","timestep","drift","kick","finish"])pipelines[entryPoint]=await device.createComputePipelineAsync({layout:pipelineLayout,compute:{module:mod,entryPoint}});
+ const U=GPUBufferUsage,visibility=GPUShaderStage.COMPUTE,layout=device.createBindGroupLayout({entries:[0,1,2,3,4,5,6,7].map(binding=>({binding,visibility,buffer:{type:binding===4?"uniform":"storage"}}))}),pipelineLayout=device.createPipelineLayout({bindGroupLayouts:[layout]});
+ const pipelines={};for(const entryPoint of ["clearGrid","buildGrid","density","gravityPass","refreshPressure","acceleration","timestep","drift","kick","finish"])pipelines[entryPoint]=await device.createComputePipelineAsync({layout:pipelineLayout,compute:{module:mod,entryPoint}});
  function clear(){if(slot){for(const b of slot.buffers)b.destroy();slot=null}}
- function ensure(n){if(slot?.n===n)return slot;clear();const buffers=[],buf=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};const state=buf(n*40,U.STORAGE|U.COPY_DST|U.COPY_SRC),rho=buf(n*16,U.STORAGE),force=buf(n*16,U.STORAGE),time=buf(16,U.STORAGE|U.COPY_DST|U.COPY_SRC),param=buf(16,U.UNIFORM|U.COPY_DST),read=buf(n*40+16,U.MAP_READ|U.COPY_DST),heads=buf(128*128*4,U.STORAGE),links=buf(n*4,U.STORAGE);const group=device.createBindGroup({layout,entries:[state,rho,force,time,param,heads,links].map((buffer,binding)=>({binding,resource:{buffer}}))});return slot={n,buffers,state,time,read,group,param}}
+ function ensure(n){if(slot?.n===n)return slot;clear();const buffers=[],buf=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};const state=buf(n*40,U.STORAGE|U.COPY_DST|U.COPY_SRC),rho=buf(n*16,U.STORAGE),force=buf(n*16,U.STORAGE),time=buf(16,U.STORAGE|U.COPY_DST|U.COPY_SRC),param=buf(16,U.UNIFORM|U.COPY_DST),read=buf(n*40+16,U.MAP_READ|U.COPY_DST),heads=buf(128*128*4,U.STORAGE),links=buf(n*4,U.STORAGE),gravities=buf(n*8,U.STORAGE);const group=device.createBindGroup({layout,entries:[state,rho,force,time,param,heads,links,gravities].map((buffer,binding)=>({binding,resource:{buffer}}))});return slot={n,buffers,state,time,read,group,param}}
  async function advance(p,days,budget=1){if(dead)throw Error("GPU perdu");const s=pack(p),n=p.length,b=ensure(n),normalized=days/s.T;if(!Number.isFinite(normalized)||normalized<=0||normalized>1e20)throw Error("Pas GPU invalide");
  device.queue.writeBuffer(b.param,0,new Uint32Array([n,s.side,0,0]));device.queue.writeBuffer(b.state,0,s.state);device.queue.writeBuffer(b.time,0,new Float32Array([normalized,0,0,0]));const enc=device.createCommandEncoder();
- for(let i=0;i<budget;i++){for(const entry of ["clearGrid","buildGrid","density","acceleration","timestep","drift","clearGrid","buildGrid","density","acceleration","kick","finish"]){const pass=enc.beginComputePass();pass.setPipeline(pipelines[entry]);pass.setBindGroup(0,b.group);pass.dispatchWorkgroups(entry==="timestep"||entry==="finish"?1:entry==="clearGrid"?Math.ceil(s.side*s.side/WG):Math.ceil(n/WG));pass.end()}}
+ function dispatch(entry){const pass=enc.beginComputePass();pass.setPipeline(pipelines[entry]);pass.setBindGroup(0,b.group);pass.dispatchWorkgroups(entry==="timestep"||entry==="finish"?1:entry==="clearGrid"?Math.ceil(s.side*s.side/WG):Math.ceil(n/WG));pass.end()}
+ function geometry(){for(const entry of ["clearGrid","buildGrid","density","gravityPass"])dispatch(entry)}
+ geometry();for(let i=0;i<budget;i++){if(i)dispatch("refreshPressure");for(const entry of ["acceleration","timestep","drift"])dispatch(entry);geometry();for(const entry of ["acceleration","kick","finish"])dispatch(entry)}
+
  enc.copyBufferToBuffer(b.state,0,b.read,0,n*40);enc.copyBufferToBuffer(b.time,0,b.read,n*40,16);device.queue.submit([enc.finish()]);await b.read.mapAsync(GPUMapMode.READ);let data;try{data=new Float32Array(b.read.getMappedRange().slice(0))}finally{b.read.unmap()}
  const elapsed=data[n*10+1]*s.T,steps=Math.round(data[n*10+3]);if(dead||!Number.isFinite(elapsed)||elapsed<=0||elapsed>days*(1+1e-5)||steps<1||steps>budget)throw Error("Résultat temporel GPU invalide");
  return {p:unpack(p,s,data,elapsed),days:elapsed,steps}
