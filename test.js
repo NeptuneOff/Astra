@@ -543,3 +543,23 @@ const before=JSON.stringify(f.snapshot()),diag=D.diagnostics(f,Fluid,require("./
 check("Lunar diagnostics do not modify particles and close mass budget",JSON.stringify(f.snapshot())===before&&Math.abs(f.mass()-diag.planet-diag.disk-diag.escaped-diag.unclassified)<1e-18);
 }
 console.log(count+" total regression tests");
+
+{
+const {AggregateTracker,World}=require("./sph-world.js"),tracker=new AggregateTracker(),p=Array.from({length:8},()=>[1]),g=(members,x)=>({members,x,y:0,m:members.length,r:1});
+let v=tracker.update(p,[g([0,1,2,3],0),g([4,5,6,7],10)],0),ids=v.map(q=>q.id);
+v=tracker.update(p,[g([4,5,6,7],11),g([0,1,2,3],1)],1);
+check("Aggregate identities survive mass ordering changes",v[0].id===ids[1]&&v[1].id===ids[0]&&v[0].trail.length===2);
+v=tracker.update(p,[g([0,1,2,3,4,5,6,7],5)],2);
+check("Aggregate merger starts at most one surviving trail",v.length===1&&v[0].trail.length>=1);
+for(let i=3;i<400;i++)v=tracker.update(p,[g([0,1,2,3,4,5,6,7],i)],i);
+check("Aggregate trajectory memory bounded at 256 points",v[0].trail.length===256);
+tracker.clear();v=tracker.update(p,[g([0,1,2,3],0)],0);
+check("Aggregate reset removes old trails and identities",v[0].trail.length===1&&!ids.includes(v[0].id));
+const w=new World().reset("fluidimpact",128),before=JSON.stringify(w.snapshot()),groups=w.metrics().groups;
+check("World exposes trails without altering physical state or saving display history",groups.length>0&&groups.every(q=>q.id>0&&q.trail.length===1&&!q.members)&&before===JSON.stringify(w.snapshot()));
+w.advance(10,4);const after=w.metrics().groups;
+check("Aggregate trajectory diagnostics keep finite world positions",after.every(q=>q.trail.every(p=>p.length===3&&p.every(Number.isFinite))));
+w.reset("fluidimpact",128);
+check("Scene reset starts fresh aggregate trajectories",w.metrics().groups.every(q=>q.trail.length===1));
+}
+console.log(count+" total regression tests");
