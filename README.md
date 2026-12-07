@@ -1,17 +1,33 @@
-# ASTRA — Matière & gravité (v0.40.0)
+# ASTRA — Matière & gravité (v0.42.0)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0400)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0420)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
 ## Utilisation actuelle
 
 - Impact de Théia au démarrage (1 024 particules, en pause), collisions personnalisées, destruction par marées, disque de débris, effondrement gravitationnel, binaire et univers vide.
-- Résolution initiale de 512 à 8 192 particules ; masse, rayon, composition et vitesse configurables pour chaque nouvel ensemble de matière.
+- Résolution initiale de 256 à 32 768 particules ; masse, rayon, composition et vitesse configurables pour chaque nouvel ensemble de matière.
 - Molette : zoom ; glisser : déplacer la caméra ; clic : sélectionner un agrégat ; Espace : lecture/pause ; F : suivi ; Home : vue globale.
-- Deux styles visuels du même moteur : matière continue (sprites circulaires superposés à bords doux) et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
+- Trois styles visuels du même moteur : surface continue WebGL2, sprites circulaires doux et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Haute résolution (v0.42.0)
+
+Le plafond global passe de 8 192 à 32 768 particules, avec des presets à 16 384 et 32 768, expérimentaux et coûteux. Le nombre de particules ne change pas automatiquement pendant la simulation. Les buffers de voisins CPU sont dimensionnés selon la population avec des plafonds mémoire ; les candidats sont construits directement en Int32Array. Le calcul de vitesse circulaire entre ensembles étendus utilise l'arbre symétrique lorsque le produit des effectifs dépasse 250 000, plutôt qu'une boucle quadratique. L'historique est plafonné à 24 Mio par pile et 16 entrées. Les grosses sauvegardes peuvent utiliser IndexedDB lorsque localStorage refuse la taille ; l'export/import JSON accepte jusqu'à 24 Mo.
+
+À partir de 8 192 particules, WebGPU peut utiliser une seconde grille de gravitation 64×64. Les interactions des cellules à proximité (±5 indices) restent directes ; les cellules éloignées s'échangent des forces monopôles aux centres de masse. L'accélération lointaine est identique pour les membres d'une même cellule, ce qui conserve l'impulsion et le moment cinétique à l'arrondi près. Les positions restent dans un domaine normalisé contrôlé. La méthode est approchée, distincte du calcul direct ; un autotest de comparaison GPU direct/grille doit réussir avant l'activation, avec vérification d'impulsion par lot. Le débit est comparé au CPU en mode automatique. Les lots GPU sont limités à deux pas à partir de 16 384 particules ; en cas d'erreur, le moteur revient au CPU. Aucune garantie temps réel sur matériel physique.
+
+Test de développement à 32 768 particules : initialisation ~6,5 s, un pas CPU ~4,5 s (environnement de développement), masse inchangée, erreur absolue d'impulsion ~3,31e-22 dans les unités du moteur, buffer transférable 2 621 440 octets. Les résultats ne sont pas un benchmark d'une carte graphique réelle. Les très grandes scènes restent expérimentales.
+
+## Surface continue et performances (v0.41.0)
+
+Le style « Surface continue · GPU » projette les particules sous forme de noyaux circulaires instanciés WebGL2 dans un champ de densité visuel. Un second shader reconstruit les contours, les couleurs des matériaux et l'éclairage à partir du gradient du champ. La cohésion visuelle est réglable, sans force supplémentaire, sans déplacement de particules ni modification de l'intégration SPH. La résolution du champ est inférieure à celle du canvas pour limiter le coût ; un tampon RGBA16F est utilisé si disponible, sinon RGBA8. Les grains circulaires et les sprites doux restent accessibles. Le mode économique et le mode automatique sur un adaptateur logiciel détecté utilisent le rendu 2D ; le mode maximal permet de forcer le rendu de surface sur un adaptateur compatible. La reconstruction est une approximation graphique, pas une surface moléculaire ni un modèle photoréaliste.
+
+WebGPU physique : les dispatches sont regroupés dans une seule passe compute par lot. La densité et les termes divergence/curl de Balsara sont calculés dans la même boucle de voisinage lorsque les positions changent ; les termes dépendant de la vitesse sont actualisés entre les kicks. L'optimisation réduit les parcours et commandes mais aucun gain FPS sur carte physique n'est encore mesuré. Les diagnostics sont espacés si leur coût CPU est élevé. La télémétrie distingue les pas physiques par seconde, le coût des diagnostics, le moteur graphique et les réservoirs d'énergie cinétique, gravitationnelle, thermique et compressive.
+
+Nouveau test orbital : 160 particules (96+64), graine 4821, variation 35 %, un tour complet en 22 029 pas. Rayon relatif échantillonné entre 1,000000 et 1,001465 ; dérive énergétique totale 1,68e-5, dérive relative du moment cinétique 1,94e-15 ; deux agrégats liés en fin de test. Test limité à ce système et à cette durée.
 
 ## Stabilité orbitale (v0.40.0)
 
