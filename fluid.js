@@ -56,7 +56,15 @@ balance(start=0,end=this.p.length){
  const target=p.map((q,i)=>{const u=Math.min(bins-1e-10,rs[i]/dr),k=Math.floor(u),f=u-k,P0=pressure[k]*(1-f)+pressure[k+1]*f;return Math.max(.15*c.rho[i],c.rho[i]-P0/q[8])});
  const score=()=>{const f=local.forces([],theta);let sum=0;for(let i=0;i<n;i++){const q=p[i],ax=f.ax[i]+omega*omega*(q[1]-x),ay=f.ay[i]+omega*omega*(q[2]-y);sum+=q[0]*(ax*ax+ay*ay)}return Math.sqrt(sum/m)};
  const before=score();let best=before,blend=0;for(const a of [.25,.5,.75,1]){for(let i=0;i<n;i++)p[i][7]=ref[i]*(1-a)+target[i]*a;const e=score();if(Number.isFinite(e)&&e<best){best=e;blend=a}}
- for(let i=0;i<n;i++)p[i][7]=ref[i]*(1-blend)+target[i]*blend;this.cache=null;return {before,after:best,blend}
+ for(let i=0;i<n;i++)p[i][7]=ref[i]*(1-blend)+target[i]*blend;
+// Improve the discrete equilibrium by minimizing the actual acceleration residual
+// over non-negative cold pressure coefficients, keeping geometry/mass/velocities fixed.
+const preFit=p.map(q=>q[7]),coef=new Float64Array(n),cap=new Float64Array(n),ax=new Float64Array(n),ay=new Float64Array(n),gradP=new Float64Array(n),dxP=new Float64Array(n),dyP=new Float64Array(n);
+for(let i=0;i<n;i++){coef[i]=p[i][8]*Math.max(0,c.rho[i]-p[i][7])/(c.rho[i]**2);cap[i]=.6*p[i][8]/c.rho[i]}
+const each=fn=>{if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=6,j+=2)fn(q[k],q[k+1],q[k+2],q[k+3],c.kernels[j])}else pairs(c.root,p,(i,j,x,y,r,h)=>fn(i,j,x,y,r?grad(r,h)/r:0))};
+const apply=(v,X,Y,base)=>{X.fill(0);Y.fill(0);if(base)for(let i=0;i<n;i++){X[i]=g.ax[i]+omega*omega*(p[i][1]-x);Y[i]=g.ay[i]+omega*omega*(p[i][2]-y)}each((i,j,dx,dy,k)=>{const a=-(v[i]+v[j])*k,mi=p[i][0],mj=p[j][0];X[i]+=mj*a*dx;Y[i]+=mj*a*dy;X[j]-=mi*a*dx;Y[j]-=mi*a*dy})};
+let fit=best;const scale=Math.max(...coef,1e-30);for(let it=0;it<10;it++){apply(coef,ax,ay,true);gradP.fill(0);each((i,j,dx,dy,k)=>{const z=-p[i][0]*p[j][0]*k*((ax[i]-ax[j])*dx+(ay[i]-ay[j])*dy);gradP[i]+=z;gradP[j]+=z});let norm=0;for(let i=0;i<n;i++){if((coef[i]<=0&&gradP[i]>0)||(coef[i]>=cap[i]&&gradP[i]<0))gradP[i]=0;norm=Math.max(norm,Math.abs(gradP[i]))}if(!norm)break;for(let i=0;i<n;i++)gradP[i]/=norm;apply(gradP,dxP,dyP,false);let dot=0,den=0;for(let i=0;i<n;i++){dot+=p[i][0]*(ax[i]*dxP[i]+ay[i]*dyP[i]);den+=p[i][0]*(dxP[i]**2+dyP[i]**2)}if(!(dot>0&&den>0))break;const alpha=Math.min(dot/den,scale);for(let i=0;i<n;i++)coef[i]=Math.max(0,Math.min(cap[i],coef[i]-alpha*gradP[i]))}
+for(let i=0;i<n;i++)p[i][7]=Math.max(.4*c.rho[i],c.rho[i]-coef[i]*c.rho[i]**2/p[i][8]);fit=score();if(!Number.isFinite(fit)||fit>=best){for(let i=0;i<n;i++)p[i][7]=preFit[i];fit=best}this.cache=null;return {before,after:fit,blend}
 }
 // Buffered neighbour candidates: rebuild before any particle can cross its skin.
 // Actual support tests and kernel evaluation always use current positions.
