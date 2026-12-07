@@ -12,7 +12,7 @@ function createSPHSession(World,F,clock=()=>performance.now()){
    default:throw Error("Commande inconnue");
   }
   const now=clock();if(d.type!=="advance"||!diagnostics||now-lastDiag>=250){diagnostics=world.metrics();lastDiag=now}
-  return {id:d.id,ok:true,t:world.t,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,now-lastDiag),advance,refinement}
+  return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,particles:world.fluid.pack(),diagnostics,diagnosticAge:Math.max(0,now-lastDiag),advance,refinement}
  }
 }
 if(typeof module!=="undefined")module.exports=createSPHSession;
