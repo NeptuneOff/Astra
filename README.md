@@ -1,17 +1,25 @@
-# ASTRA — Matière & gravité (v0.42.0)
+# ASTRA — Matière & gravité (v0.45.0)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0420)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0450)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
 ## Utilisation actuelle
 
 - Impact de Théia au démarrage (1 024 particules, en pause), collisions personnalisées, destruction par marées, disque de débris, effondrement gravitationnel, binaire et univers vide.
-- Résolution initiale de 256 à 32 768 particules ; masse, rayon, composition et vitesse configurables pour chaque nouvel ensemble de matière.
+- Résolution initiale de 256 à 65 536 particules ; masse, rayon, composition et vitesse configurables pour chaque nouvel ensemble de matière.
 - Molette : zoom ; glisser : déplacer la caméra ; clic : sélectionner un agrégat ; Espace : lecture/pause ; F : suivi ; Home : vue globale.
 - Trois styles visuels du même moteur : surface continue WebGL2, sprites circulaires doux et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Espace de travail (v0.45.0)
+
+Interface inspirée de la navigation d’Universe Sandbox, adaptée au moteur SPH 2D : simulation plein espace, barre d’outils basse, panneaux contextuels superposés, bibliothèque de huit objets recherchables, inspecteur par onglets (objet, mouvement, matière, vue, statistiques). A ouvre l’ajout, M les simulations, I l’inspecteur, V l’affichage, Échap ferme les panneaux et annule le placement. Double-clic : suivi de l’agrégat. Les raccourcis et les outils précédents restent disponibles.
+
+Sept matériaux SPH : fer, silicates, eau/glace, nickel, carbone, soufre, silice. Les fractions massiques doivent totaliser 100 %. Le noyau et les couches sont initialisés par densité décroissante ; chaque matériau possède sa densité nominale, un coefficient effectif de rigidité et un coefficient thermique distinct. Les couleurs, les bilans de composition et les coefficients transmis au GPU proviennent du même catalogue. Les anciens IDs 0–2 et la structure des sauvegardes restent lisibles. Les nouvelles sauvegardes avec IDs 3–6 ne sont pas compatibles avec les anciennes versions du jeu.
+
+Modèle effectif expérimental : pas de diagramme de phases, chimie, résistance solide, vaporisation ou hydrogène/hélium gazeux calibrés. Il ne faut pas interpréter les coefficients de rigidité et thermiques comme une EOS de laboratoire. L’édition de composition se fait à la création ; l’inspecteur mesure ensuite les fractions réellement simulées.
 
 ## Haute résolution (v0.42.0)
 
