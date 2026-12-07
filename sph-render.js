@@ -81,7 +81,7 @@
   if(this.markerAt===now&&this.markerGroups===groups)return;
   this.markerAt=now;this.markerGroups=groups;
   const eps=Math.max(1e-15,.04/cam.s),motion=this.markerMotion.update(groups.map((g,i)=>({id:g.id??i,target:[g.x,g.y,Math.log(Math.max(1e-30,g.r))],tolerance:[eps,eps,5e-5]})),now);
-  this.displayMarkers=motion.values.map(([x,y,r],i)=>({id:groups[i].id,x,y,r:Math.exp(r)}));this.markerAnimating=labels&&motion.active
+  this.displayMarkers=motion.values.map(([x,y,r],i)=>({id:groups[i].id,x,y,r:Math.exp(r)}));this.markerAnimating=motion.active&&(labels||!!this.markerFollowing)
  }
  updateOrbits(now,cam,options){
   if(!options.orbits){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
@@ -96,7 +96,7 @@
   const selected=options.groups[options.selected],limit=options.trailCount??8,valid=options.animatedOrbits?this.displayOrbits:options.groups.filter(g=>!options.trailBoundOnly||g.bound).map(g=>({g,orbit:orbitConic(g,host,options.G)})).filter(q=>q.orbit);
   const visible=valid.slice(0,limit),chosen=valid.find(q=>q.g===selected);if(chosen&&!visible.includes(chosen))visible[visible.length-1]=chosen;
   ctx.save();ctx.setLineDash([6,4]);ctx.lineCap="round";ctx.lineJoin="round";
-  for(const {g,orbit:e} of visible){const active=g===selected,range=Math.max(2*e.r,3*Math.hypot(this.w,this.h)/cam.s,Math.hypot(e.x-cam.x,e.y-cam.y)+2*Math.hypot(this.w,this.h)/cam.s),points=conicPoints(e,range,this.quality==="eco"?96:192);if(points.length<2)continue;
+  for(const {g,orbit:e} of visible){const active=g===selected,range=Math.max(2*e.r,3*Math.hypot(this.w,this.h)/cam.s,Math.hypot(e.x-(cam.x??0),e.y-(cam.y??0))+2*Math.hypot(this.w,this.h)/cam.s),points=conicPoints(e,range,this.quality==="eco"?96:192);if(points.length<2)continue;
    ctx.strokeStyle=e.collision?"#ffb075":active?"#c5fff7":"hsl("+((g.id??0)*137.508%360)+" 80% 73%)";ctx.globalAlpha=active?.98:.78;ctx.lineWidth=active?2:1.35;ctx.beginPath();let started=false;for(const point of points){const [x,y]=cam.screen(point[0],point[1],this.w,this.h);if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1e8||Math.abs(y)>1e8){started=false;continue}if(started)ctx.lineTo(x,y);else{ctx.moveTo(x,y);started=true}}ctx.stroke()
   }
   ctx.restore()
