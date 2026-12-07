@@ -295,3 +295,19 @@ check("Massive particle model survives save validation",U.validate({...capInput,
 const diskInput=U.snapshot(new P.Engine([rp]),new Camera(),rp.id,0);diskInput.cloud=c1.snapshot();const diskWorld=World.create(diskInput),diskMass=diskWorld.state.cloud.mass()+diskWorld.sim.bodies[0].m;diskWorld.sim.advance(.001,8);
 check("Massive disk evolves in shared world without mass loss",Math.abs(diskWorld.state.cloud.mass()+diskWorld.sim.bodies[0].m-diskMass)<1e-18&&diskWorld.state.cloud.p.every(p=>p.every(Number.isFinite)));
 console.log(count+" total regression tests");
+
+const Fluid=require("./fluid.js"),sf=new Fluid.Fluid(),sfR=6371000/P.AU,sfM=3e-6;
+sf.add({m:sfM,r:sfR,x:-1.1*sfR,y:0,vx:.003,vy:0},128,.32);sf.add({m:sfM*.2,r:sfR*.6,x:1.1*sfR,y:sfR*.4,vx:-.015,vy:0},64,.3);
+const sfMass=sf.mass(),sfP=sf.momentum(),sfE=sf.energy(),sfInitial=sf.snapshot();
+check("SPH material mass and differentiated iron core",Math.abs(sfMass-sfM*1.2)<1e-18&&Math.abs(sf.p.filter(p=>p[9]===0).reduce((s,p)=>s+p[0],0)-sfM*.38)<1e-18);
+for(let i=0;i<80;i++){const dt=sf.limit([],.001);sf.kick([],dt/2);sf.drift(dt);sf.kick([],dt/2)}
+check("SPH impact evolves continuous matter without scripted removal",sf.p.length===192&&sf.p.every(p=>p.every(Number.isFinite))&&JSON.stringify(sf.snapshot())!==JSON.stringify(sfInitial));
+check("SPH pair forces conserve momentum",Math.hypot(sf.momentum().x-sfP.x,sf.momentum().y-sfP.y)<1e-20&&Math.abs(sf.momentum().L-sfP.L)<1e-22);
+check("SPH shock produces heat",sf.p.some(p=>p[5]>0));
+check("SPH impact energy drift bounded in reference encounter",Math.abs((sf.energy()-sfE)/sfE)<.08);
+const fluidInput=U.snapshot(new P.Engine([]),new Camera(),null,0);fluidInput.fluid=sfInitial;const fw=World.create(fluidInput),ft=fw.sim.stepLimit(.001);fw.sim.step(ft);
+check("Continuous fluid advances within main engine without rigid bodies",fw.sim.t>0&&fw.state.fluid.p.length===192&&JSON.stringify(fw.state.fluid.snapshot())!==JSON.stringify(sfInitial));
+check("SPH save validates and retains material state",JSON.stringify(U.validate(fw.snapshot()).fluid)===JSON.stringify(fw.state.fluid.snapshot()));
+const solid=P.body("Host",1e-6,5000,.001,0,0,0,"#ffffff"),localFluid=new Fluid.Fluid();localFluid.add({m:1e-8,r:1e-5,x:0,y:0,vx:0,vy:0},32,.32);const fp0=localFluid.momentum();localFluid.kick([solid],.0001);
+check("SPH gravity acts reciprocally on rigid bodies",solid.vx<0&&localFluid.momentum().x>0&&Math.abs(localFluid.momentum().x-fp0.x+solid.m*solid.vx)<1e-21);
+console.log(count+" total regression tests");
