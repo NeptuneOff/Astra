@@ -18,7 +18,7 @@ const experiments={
  empty:{name:"Univers vide",category:"Libre",description:"Construire un univers à partir de zéro."}
 };
 const scenes=Object.keys(experiments);
-function chemistryState(raw={},t=0){const {enabled=false,events=0,heat=0,products=[0,0],rejected=0,last=t}=raw||{};if(typeof enabled!=="boolean"||!Number.isSafeInteger(events)||events<0||!Number.isSafeInteger(rejected)||rejected<0||![heat,last,...products].every(Number.isFinite)||heat<0||last<0||last>t+1e-10||!Array.isArray(products)||products.length!==2||products.some(v=>v<0))throw Error("État chimique invalide");return {enabled,events,heat,products:products.slice(),rejected,last}}
+function chemistryState(raw={},t=0){const {enabled=false,events=0,heat=0,products=[0,0],rejected=0,last=t}=raw||{};if(!Array.isArray(products)||products.length!==2||typeof enabled!=="boolean"||!Number.isSafeInteger(events)||events<0||!Number.isSafeInteger(rejected)||rejected<0||![heat,last,...products].every(Number.isFinite)||heat<0||last<0||last>t+1e-10||!Array.isArray(products)||products.length!==2||products.some(v=>v<0))throw Error("État chimique invalide");return {enabled,events,heat,products:products.slice(),rejected,last}}
 
 function settings(o={}){const seed=o.seed??0,variation=o.variation??0;if(!Number.isSafeInteger(seed)||seed<0||seed>4294967295||!Number.isFinite(variation)||variation<0||variation>1)throw Error("Graine ou variation invalide");return {seed,variation}}
 function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
@@ -50,15 +50,18 @@ function scene(name,n=1024,options={}){
  }
  else if(name==="fluidring"){const n1=Math.round(.65*n);add(ME,R,0,0,0,0,n1);seedDisk(f,n-n1,.015*ME,3.2*R,4.7*R,1,ME,1,random,variation)}
  else if(name==="fluidtriple"){
-  const n1=Math.round(.55*n),n2=Math.round(.25*n),m1=ME,m2=.25*ME,m3=.1*ME,d=7*R,D=40*R,inner=m1+m2,v=Math.sqrt(G*inner/d),V=Math.sqrt(G*(inner+m3)/D),shift=-D*m3/(inner+m3),vy=-V*m3/(inner+m3);
+  const n1=Math.min(n-64,Math.round(.55*n)),n2=Math.max(32,Math.min(n-n1-32,Math.round(.25*n))),m1=ME,m2=.25*ME,m3=.1*ME,d=7*R,D=40*R,inner=m1+m2,v=Math.sqrt(G*inner/d),V=Math.sqrt(G*(inner+m3)/D),shift=-D*m3/(inner+m3),vy=-V*m3/(inner+m3);
   add(m1,R,shift-d*m2/inner,0,0,vy-v*m2/inner,n1);add(m2,.63*R,shift+d*m1/inner,0,0,vy+v*m1/inner,n2,.2);add(m3,.46*R,shift+D,0,0,vy+V,n-n1-n2,.12)
  }
  else if(name==="fluidspin"){const omega=1.08*Math.sqrt(G*ME/R**3);f.add({m:ME,r:R,x:0,y:0,vx:0,vy:0,matter:{spin:omega,spinExact:true}},n,.32,{iron:.27,nickel:.05,rock:.63,sulfur:.05},true,random,variation)}
  else if(name==="fluidsulfide"){
-  // A warm idealized contact experiment, not a reconstruction of a specific asteroid.
-  const n1=Math.floor(n/2),n2=n-n1,metalMass=.15*ME,sulfurMass=metalMass*(.7*F.chemistryRules[0].ratio+.3*F.chemistryRules[1].ratio),r1=.48*R,r2=.52*R,d=.93*(r1+r2),v=.15*Math.sqrt(G*(metalMass+sulfurMass)/d);
-  f.add({m:metalMass,r:r1,x:-d/2,y:0,vx:v,vy:0},n1,.7,{iron:.7,nickel:.3},true,random,variation);
-  f.add({m:sulfurMass,r:r2,x:d/2,y:0,vx:-v,vy:0},n2,0,{sulfur:1},true,random,variation);
+  // Two independent warm contact pairs with matched reagent packet masses.
+  // This isolates both reactions without relying on numerical fragmentation.
+  const counts=[Math.floor(n/4),Math.floor(n/4),Math.floor(n/4),n-3*Math.floor(n/4)];
+  for(let i=0;i<2;i++){const rule=F.chemistryRules[i],n1=counts[2*i],n2=counts[2*i+1],m1=.075*ME,m2=m1*rule.ratio*n2/n1,r1=.34*R,r2=.38*R,d=.92*(r1+r2),y=(i?1:-1)*.85*R,v=.15*Math.sqrt(G*(m1+m2)/d);
+   f.add({m:m1,r:r1,x:-d/2,y,vx:v,vy:0},n1,i?0:1,i?{nickel:1}:{iron:1},true,random,variation);
+   f.add({m:m2,r:r2,x:d/2,y,vx:-v,vy:0},n2,0,{sulfur:1},true,random,variation)
+  }
   for(const p of f.p)p[5]=(850-298.15)*({0:450,3:440,5:710}[p[9]])/(AU/DAY)**2;
  }
  recenter(f);return f
