@@ -157,3 +157,15 @@ La cadence des messages Worker ne modifie pas le découpage physique des lots. L
 Dans Réglages, choisir 24, 30 ou 60 FPS puis **Enregistrer une vidéo**. L'enregistrement natif du canvas inclut les objets, effets et mouvements de caméra, mais pas les panneaux HTML ni l'audio. Le bouton REC permet de terminer et télécharger la vidéo (WebM ou MP4 selon les codecs disponibles). Durée maximale de cinq minutes, plafond de 300 Mo ; fréquence effective dépendante du navigateur et du rendu. Une caméra cinématique peut être lancée pendant l'enregistrement. Le navigateur doit prendre en charge MediaRecorder et captureStream.
 
 Validation numérique : 153 assertions. Les parcours Chromium couvrent le Worker, le mode local et l'export vidéo. Voir les résultats de la révision concernée dans Actions. WebGPU reste à valider sur matériel compatible.
+
+## v0.28.0 — Simulation interactive asynchrone
+
+Dans Réglages, activer **Moteur interactif asynchrone (exp.)**. Le Worker reçoit un état physique complet, calcule un lot avec le moteur commun world.js et renvoie le résultat. Un seul lot est en vol ; l'état reçu est comparé à l'état de départ pour éviter d'écraser une modification locale. Pause, restauration et édition interrompent le travail en cours. Caméra, sélection et saisies restent indépendantes du calcul. Le mode local reste disponible et constitue le repli en cas d'erreur. Ce protocole échange des instantanés complets, ce qui impose un coût mémoire et de sérialisation ; il n'est pas garanti plus rapide sur les petits univers. Le retard est limité plutôt que rattrapé indéfiniment, et le débit réel est affiché.
+
+## v0.29.0 — Relativité de Kerr
+
+Le laboratoire relativiste propose Schwarzschild et Kerr équatorial. Spin signé de -0,998 à 0,998, trajectoires massives et nulles, sens orbital, orbites circulaires, capture près de l'horizon et suivi du résidu de l'équation radiale. Les valeurs de l'ISCO et du rayon photonique dépendent du spin et du sens orbital. À a/M=0,9, les ISCO prograde et rétrograde sont respectivement 2,320883 M et 8,717352 M. Le solveur emploie les intégrales de mouvement E et L dans la métrique Kerr, un pas adapté et une intégration radiale de type Verlet. La vue représente les coordonnées de Boyer–Lindquist ; l'intégration s'arrête juste avant l'horizon, puis l'affiche comme atteint. La température du disque reste basée sur Schwarzschild.
+
+Ces géodésiques sont des expériences de particules tests dans une métrique fixe, pas des interactions relativistes entre plusieurs corps. Les géodésiques hors-plan, l'extraction d'énergie, le disque Kerr et la coalescence relativiste ne sont pas inclus.
+
+Suite : 160 assertions de régression, parcours Chromium dédiés à l'activation du Worker interactif et aux orbites Kerr. Voir Actions pour le statut exact de chaque révision.
