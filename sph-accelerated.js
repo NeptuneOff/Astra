@@ -1,7 +1,7 @@
 "use strict";
 function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
- const base=Session(W,F,clock),world=base.world;let gpu=null,unavailable=null,choice="cpu",testedN=0,detail="CPU Float64",requested="auto",gpuMs=0,cpuMs=0,verified=false,perStepMs=0;
- function stats(d){return {...d,backend:choice,backendDetail:detail,gpuMs,cpuMs,gpuAvailable:!!gpu,verified}}
+ const base=Session(W,F,clock),world=base.world;let gpu=null,unavailable=null,choice="cpu",testedN=0,detail="CPU Float64",requested="auto",gpuMs=0,cpuMs=0,verified=false,perStepMs=0,comparison=null;
+ function stats(d){return {...d,backend:choice,backendDetail:detail,gpuMs,cpuMs,gpuAvailable:!!gpu,verified,comparison}}
  function disable(reason){try{gpu?.dispose()}catch{}gpu=null;verified=false;unavailable=String(reason.message||reason);choice="cpu";detail=unavailable+" · CPU Float64"}
  function deadline(p,ms,onLate){let timedOut=false,timer;return Promise.race([Promise.resolve(p).then(v=>{if(timedOut)onLate?.(v);return v}),new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;reject(Error("Délai WebGPU dépassé"))},ms)})]).finally(()=>clearTimeout(timer))}
  async function initialize(){if(gpu||unavailable)return;try{
@@ -18,14 +18,14 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
  async function gpuAdvance(d,budget){const p=world.fluid.p,start=clock(),r=await deadline(gpu.advance(p,d.seconds/86400,budget),5000);gpuMs=clock()-start;perStepMs=gpuMs/Math.max(1,r.steps);if(!acceptable(p,r.p))throw Error("Contrôle d'impulsion GPU hors tolérance");return r}
  function commit(r,d){world.fluid.p=r.p;world.fluid.cache=null;world.fluid.verlet=null;world.t+=r.days;choice="gpu";detail=gpu.name+" · SPH Float32 normalisé";return stats(base.result(d,{steps:r.steps,advanced:r.days*86400,limited:r.days*86400<d.seconds-1e-5,ms:gpuMs},null,800))}
  return async function handle(d){
-  const pref=["auto","cpu","gpu"].includes(d.backend)?d.backend:"auto";if(pref!==requested){requested=pref;testedN=0}
-  if(d.type!=="advance"){testedN=0;choice="cpu";detail=unavailable?unavailable+" · CPU Float64":"CPU Float64 · GPU au lancement";return stats(base(d))}
+  const pref=["auto","cpu","gpu"].includes(d.backend)?d.backend:"auto";if(pref!==requested){requested=pref;testedN=0;comparison=null}
+  if(d.type!=="advance"){testedN=0;comparison=null;choice="cpu";detail=unavailable?unavailable+" · CPU Float64":"CPU Float64 · GPU au lancement";return stats(base(d))}
   const n=world.fluid.p.length;if(!Number.isFinite(d.seconds)||d.seconds<=0||d.seconds>1e8)throw Error("Durée invalide");if(pref==="cpu"||!n){choice="cpu";detail="CPU Float64";return stats(base(d))}
   await initialize();if(!gpu){choice="cpu";detail=unavailable+" · CPU Float64";return stats(base(d))}if(pref==="auto"&&gpu.software){choice="cpu";detail="Adaptateur logiciel · CPU Float64";return stats(base(d))}
   try{
    if(pref==="auto"&&(testedN!==n)){// Compare single full physical steps from the identical checkpoint.
     const start=clock(),trial=await gpuAdvance(d,1),trialMs=Math.max(.1,clock()-start),copy=new F.Fluid();copy.restore(world.fluid.snapshot());const cpuStart=clock(),dt=copy.limit([],d.seconds/86400);copy.kick([],dt/2);copy.drift(dt);copy.kick([],dt/2);cpuMs=Math.max(.1,clock()-cpuStart);
-    testedN=n;choice=trial.days/trialMs>1.12*dt/cpuMs?"gpu":"cpu";
+    testedN=n;comparison={gpuMs:trialMs,cpuMs,ratio:(trial.days/trialMs)/(dt/cpuMs)};choice=comparison.ratio>1.12?"gpu":"cpu";
     if(choice==="gpu")return commit(trial,d);
     world.fluid=copy;world.t+=dt;detail="CPU Float64 · plus rapide sur cette scène";return stats(base.result(d,{steps:1,advanced:dt*86400,limited:dt*86400<d.seconds-1e-5,ms:cpuMs}))
    }
