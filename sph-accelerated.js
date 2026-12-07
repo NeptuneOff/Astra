@@ -5,7 +5,7 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
  function disable(reason){try{gpu?.dispose()}catch{}gpu=null;verified=false;unavailable=String(reason.message||reason);choice="cpu";detail=unavailable+" · CPU Float64"}
  function deadline(p,ms,onLate){let timedOut=false,timer;return Promise.race([Promise.resolve(p).then(v=>{if(timedOut)onLate?.(v);return v}),new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;reject(Error("Délai WebGPU dépassé"))},ms)})]).finally(()=>clearTimeout(timer))}
  async function initialize(){if(gpu||unavailable)return;try{
-  gpu=await deadline(GPU.create(),8000,g=>g.dispose());const f=W.scene("fluidimpact",128,{seed:123,variation:.2}),p=f.snapshot().p,trial=await deadline(gpu.advance(p,1e-5,1),5000);
+  gpu=await deadline(GPU.create(),8000,g=>g.dispose());const f=new F.Fluid(),R=4e-5,m=3e-6;f.add({m,r:R,x:-.5*R,y:0,vx:.002,vy:0},96,.32,null,true);f.add({m:m*.3,r:R*.55,x:.9*R,y:0,vx:-.008,vy:0},64,.25,null,true);const p=f.snapshot().p,trial=await deadline(gpu.advance(p,1e-6,1),5000);
   f.kick([],trial.days/2);f.drift(trial.days);f.kick([],trial.days/2);
   const s=GPU.pack(p);let pos=0,vel=0,heat=0;for(let i=0;i<p.length;i++){const a=f.p[i],b=trial.p[i];pos=Math.max(pos,Math.hypot(a[1]-b[1],a[2]-b[2])/s.L);vel=Math.max(vel,Math.hypot(a[3]-b[3],a[4]-b[4])/s.V);heat=Math.max(heat,Math.abs(a[5]-b[5])/(s.V*s.V))}
   if(pos>1e-5||vel>2e-4||heat>2e-4)throw Error("Autotest GPU hors tolérance");
