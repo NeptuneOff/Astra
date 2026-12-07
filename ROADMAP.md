@@ -140,3 +140,7 @@ Priorités restantes : SPH asynchrone et fragments résolus, couplage thermique,
 4. Hydrodynamique : SPH auto-gravitant intégré au monde, équations d'état et dissipation des chocs, interactions fluide–planétésimaux et remontée en agrégats résolus.
 5. Formation : disque de gaz et poussières, traînée et migration, accrétion et fragmentation, effondrement, formation de planètes/lunes/anneaux ; validation sur scénarios de référence et échelles de temps physiques.
 6. UX : création/peinture de populations, histogrammes de masse, diagnostic de croissance, performances et export de données. Le reste des laboratoires devient secondaire à ce chantier.
+
+## v0.32 — Priorité absolue : corps planétaires déformables
+
+SPH continu désormais dans le moteur principal, sans création prédéfinie de fragments : planètes résolues en matière, noyau et manteau, pression, viscosité, chaleur, gravité et interaction réciproque avec les autres populations. Scénarios de Théia et de destruction par marées. Plafond 2 048 particules. Prochaines étapes prioritaires : accélération spatiale/GPU du SPH et de la gravité, intégration conservative plus précise, relaxation hydrostatique, EOS matériaux calibrées, détection et suivi des agrégats liés, tests de convergence des débris et de réaccrétion. Les laboratoires non liés à ce cœur sont secondaires.
