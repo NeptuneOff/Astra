@@ -57,7 +57,7 @@
   }
   this.gridCache={key,p,last:now,lines:m.lines,from,duration,path:this.gridPath(m.lines),spacing:m.spacing}
  }
- const ctx=this.ctx;ctx.strokeStyle=strength?"#42647d66":"#263b4d55";ctx.lineWidth=1;const g=this.gridCache,u=g.from?this.gridBlend(g,now):1;this.gridAnimating=!!g.from&&u<1;const path=this.gridAnimating?this.gridPath(g.lines,g.from,u):g.path;if(!this.gridAnimating)g.from=null;const k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-this.w/2,-this.h/2);ctx.lineWidth=1/ratio;ctx.stroke(path);ctx.restore()
+ const ctx=this.ctx;ctx.strokeStyle=strength?"#42647d66":"#263b4d55";ctx.lineWidth=1;const g=this.gridCache,u=g.from?this.gridBlend(g,now):1;this.gridAnimating=!!g.from&&u<1;const path=this.gridAnimating?this.gridPath(g.lines,g.from,u):g.path;if(!this.gridAnimating)g.from=null;const k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-this.w/2,-this.h/2);ctx.lineWidth=1/ratio;ctx.lineJoin="round";ctx.lineCap="round";ctx.miterLimit=1;ctx.stroke(path);ctx.restore()
  }
  resetAggregateMarkers(){this.markerMotion.clear();this.orbitMotion.clear();this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[];this.gridCache=null;this.gridAnimating=false;this.drawKey=null}
  updateOrbits(now,cam,options){
