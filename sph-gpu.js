@@ -3,7 +3,7 @@ function createSPHGPU(P,F){
 const WG=64;
 const SHADER=`
 struct Params { n:u32, side:u32, coarse:u32, pad2:u32 }
-struct Particle { pos:vec2<f32>, vel:vec2<f32>, mass:f32, h:f32, u:f32, rho0:f32, cs2:f32, pad:f32 }
+struct Particle { pos:vec2<f32>, vel:vec2<f32>, mass:f32, h:f32, u:f32, rho0:f32, cs2:f32, thermal:f32 }
 struct Force { a:vec2<f32>, du:f32, limit:f32 }
 @group(0) @binding(0) var<storage,read_write> state:array<Particle>;
 @group(0) @binding(1) var<storage,read_write> rho:array<vec4<f32>>;
@@ -48,8 +48,8 @@ fn density(@builtin(global_invocation_id) id:vec3<u32>){
    }
   }
  }
- let ra=max(sum,1e-30);let ta=0.4*a.u/ra;let pa=a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta;
- let sound=sqrt(a.cs2+0.56*a.u);rho[i]=vec4<f32>(ra,pa,ta,sound);limiters[i]=abs(div)/(abs(div)+abs(curl)+1e-4*ra*sound/a.h);
+ let ra=max(sum,1e-30);let ta=a.thermal*a.u/ra;let pa=a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta;
+ let sound=sqrt(a.cs2+a.thermal*(1.0+a.thermal)*a.u);rho[i]=vec4<f32>(ra,pa,ta,sound);limiters[i]=abs(div)/(abs(div)+abs(curl)+1e-4*ra*sound/a.h);
 }
 // A symmetric two-level gravity grid: near cell pairs are exact; distant
 // cells exchange monopole forces at their centres of mass. Every member
@@ -85,7 +85,7 @@ fn gravityPass(@builtin(global_invocation_id) id:vec3<u32>,@builtin(local_invoca
  if(valid){gravities[i]=grav;}
 }
 @compute @workgroup_size(64)
-fn refreshPressure(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.n){return;}let a=state[i];let ra=rho[i].x;let ta=0.4*a.u/ra;rho[i]=vec4<f32>(ra,a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta,ta,sqrt(a.cs2+0.56*a.u));}
+fn refreshPressure(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.n){return;}let a=state[i];let ra=rho[i].x;let ta=a.thermal*a.u/ra;rho[i]=vec4<f32>(ra,a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta,ta,sqrt(a.cs2+a.thermal*(1.0+a.thermal)*a.u));}
 @compute @workgroup_size(64)
 fn shear(@builtin(global_invocation_id) id:vec3<u32>){
  let i=id.x;if(i>=params.n){return;}let a=state[i];let c=cell(a.pos);let last=i32(params.side)-1;var div=0.0;var curl=0.0;
@@ -106,7 +106,7 @@ fn acceleration(@builtin(global_invocation_id) id:vec3<u32>){
     if(j==i){continue;}let b=state[j];let d=a.pos-b.pos;let r2=dot(d,d);let h=0.5*(a.h+b.h);
     if(r2>0.0&&r2<4.0*h*h){
      let r=sqrt(r2);let rel=dot(a.vel-b.vel,d);let cb=rho[j];let mu=h*rel/(r2+0.01*h*h);var vis=0.0;
-     if(rel<0.0){let c=sqrt(max(a.cs2,b.cs2)+0.56*max(a.u,b.u));vis=(-c*mu+2.0*mu*mu)/(0.5*(ca.x+cb.x))*0.5*(limiters[i]+limiters[j]);}
+     if(rel<0.0){let c=sqrt(max(a.cs2,b.cs2)+max(a.thermal*(1.0+a.thermal)*a.u,b.thermal*(1.0+b.thermal)*b.u));vis=(-c*mu+2.0*mu*mu)/(0.5*(ca.x+cb.x))*0.5*(limiters[i]+limiters[j]);}
      let g=gradient(r,h)/r;hydro-=b.mass*(ca.y+cb.y+vis)*g*d;
      du+=0.5*b.mass*(ca.z+cb.z+vis)*g*rel;
      signal=max(signal,0.5*(ca.w+cb.w)+1.5*max(0.0,-rel/r));
@@ -114,7 +114,7 @@ fn acceleration(@builtin(global_invocation_id) id:vec3<u32>){
    }
   }
  }
- forces[i]=Force(grav+hydro,du,min(0.12*a.h/max(signal,1e-20),0.12*sqrt(a.h/max(length(grav),1e-20))));
+ forces[i]=Force(grav+hydro,du,min(0.12*a.h/max(signal,1e-20),0.12*sqrt(a.h/max(length(grav+hydro),1e-20))));
 }
 @compute @workgroup_size(64)
 fn timestep(@builtin(local_invocation_index) lane:u32){
@@ -138,7 +138,7 @@ function pack(p){
  if(!p.length||p.length>F.MAX)throw Error("Population GPU invalide");
  let M=0,X=0,Y=0,VX=0,VY=0;for(const a of p){M+=a[0];X+=a[0]*a[1];Y+=a[0]*a[2];VX+=a[0]*a[3];VY+=a[0]*a[4]}X/=M;Y/=M;VX/=M;VY/=M;
  let L=0;for(const a of p)L=Math.max(L,Math.hypot(a[1]-X,a[2]-Y),a[6]);const V=Math.sqrt(P.G*M/L),T=L/V,D=M/(L*L),state=new Float32Array(p.length*10);let maxH=0,minH=Infinity;
- for(let i=0;i<p.length;i++){const a=p[i];maxH=Math.max(maxH,a[6]/L);minH=Math.min(minH,a[6]/L);state.set([(a[1]-X)/L,(a[2]-Y)/L,(a[3]-VX)/V,(a[4]-VY)/V,a[0]/M,a[6]/L,a[5]/(V*V),a[7]/D,a[8]/(V*V),0],i*10)}
+ for(let i=0;i<p.length;i++){const a=p[i];maxH=Math.max(maxH,a[6]/L);minH=Math.min(minH,a[6]/L);state.set([(a[1]-X)/L,(a[2]-Y)/L,(a[3]-VX)/V,(a[4]-VY)/V,a[0]/M,a[6]/L,a[5]/(V*V),a[7]/D,a[8]/(V*V),F.thermalCoeff(a[9])],i*10)}
  if(!state.every(Number.isFinite)||state.some((v,i)=>[4,5,7,8].includes(i%10)&&v<=0))throw Error("Échelle GPU hors précision");
  if(minH<2e-6)throw Error("Écart d’échelles incompatible avec Float32");return {state,M,X,Y,VX,VY,L,V,T,D,side:Math.max(1,Math.min(128,Math.floor(1.99999/maxH)))}
 }

@@ -1,6 +1,6 @@
 # ASTRA — Lunar formation validation
 
-Branch: `lunar-formation-recovery` (integrates `lunar-formation-audit` onto current main). This is an experimental branch, not a validated release. The main branch and save schema v3 remain untouched.
+The lunar audit is integrated into main. Save schema v3 remains unchanged. This document distinguishes implemented changes from independently validated physical outcomes.
 
 ## What is implemented
 
@@ -33,5 +33,21 @@ The example final angles are placeholders for selection after the sweep, not res
 
 - Analytic reference: legacy 23.369° / 10.589 km/s; A 44.766° / 10.118 km/s; B 44.926° / 10.195 km/s. Six synthetic diagnostic checks and a 10-revolution synthetic phase tracking check executed successfully in a JavaScript runtime. These are not SPH campaign results.
 - Full Node regression, real Chromium, WebGPU on hardware, actual post-impact campaign, convergence, energy/dissipation audit and satellite survival have **not** been run in the handoff environment. No claim that a Moon forms.
-- P1/P2 still open: adaptive smoothing and consistent grad-h, conservative orbital refinement with persistent IDs, isolated relaxation and shear/convergence measurements, effective EOS and justified radiative cooling, CPU/GPU parity and acceleration at large N.
+- P1/P2 still open: adaptive smoothing with consistent grad-h, persistent particle lineage through refinement, isolated-body relaxation and shear/convergence measurements, calibrated multiphase EOS and justified radiative cooling, and hardware CPU/GPU parity at large N.
 - The model remains planar, with effective surface-density EOS and softened 3D-like gravity. The Roche thresholds are approximate diagnostics, not a calibrated planar tidal theory.
+
+## v0.44.0 — playtest and report follow-up
+
+- Aggregate editor changes mass, inertial position and center-of-mass velocity independently, retaining composition and relative particle velocities. These are deliberate external interventions, not solver forces; energy drift is rebaselined and edits can be undone.
+- Visual geometry is sampled at every physics response, while expensive connected-component binding diagnostics remain throttled. Rendering uses continuous critically damped marker motion, cached matter raster and open or closed osculating conics. Gravity-grid visualization uses locally normalized smooth radial maps with shared lattice vertices; its distortion is schematic and never feeds back into the engine.
+- CPU and GPU now use a material-dependent thermal-pressure coefficient (iron 0.6, rock 0.4, ice 0.2) with matching thermal sound-speed terms. These are experimental effective 2D coefficients, not a measured multiphase equation of state. Timestep acceleration limit includes hydrodynamic forces, and the CPU integrator reuses the initial force evaluation.
+- Manual refinement can also prioritize bound, under-resolved orbital debris rather than only hot or compressed material. Splits still conserve mass and momentum; energy-change acceptance remains the existing 2% normalized cap. A 256-particle disk test produced 32 orbital splits with normalized energy change 6.074e-4. This is a resolution heuristic, not forced accretion; particle lineage is still not implemented.
+
+### Executed CPU smoke tests (canonical impact, seed 0, variation 0, 1 simulated hour)
+
+| Particles | Steps | Relative energy drift | Relative angular momentum drift | Disk mass (Earth masses) | Outside Roche (Earth masses) | Safe candidates |
+|---:|---:|---:|---:|---:|---:|---:|
+| 128 | 698 | +1.88695e-4 | +1.57809e-16 | 0.006208 | 0 | 0 |
+| 256 | 994 | +1.39799e-4 | +6.31238e-16 | 0.041932 | 0 | 0 |
+
+Both runs reached the requested duration, had finite particle states, and conserved total mass exactly in the reported sums. These runs used the actual engine and diagnostics modules in a JS runtime, not the full exported campaign CLI. The strong resolution dependence of disk mass means the result has not converged. These are not successful Moon-formation demonstrations. Thirteen targeted playtest checks passed against the branch source; browser and full regression suite execution must be verified separately. Full 1,024–8,192 particle, multi-seed and long-term orbital campaigns remain required.

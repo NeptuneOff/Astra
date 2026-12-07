@@ -606,3 +606,23 @@ check("Damped overlay converges to new dimensions and positions",Math.abs(end.va
 s.clear();check("Overlay reset discards stale geometry",s.update(ent(99,2,0),700).values[0][0]===99);
 }
 console.log(count+" total regression tests");
+
+{
+const P=require("./physics.js"),F=require("./fluid.js"),S=require("./sph-world.js"),Session=require("./sph-session.js"),GPU=require("./sph-gpu.js"),Grid=require("./gravity-grid.js"),R=require("./sph-render.js");
+const handle=Session(S,F,()=>0);let r=handle({id:1,type:"scene",scene:"fluidbinary",count:128}),g=r.diagnostics.groups[0],w=handle.world,f=w.fluid;const indices=Array.from(w.aggregateTracker.owner).flatMap((q,i)=>q===0?[i]:[]),first=indices[0],orig=indices.map(i=>f.p[i].slice()),mass=f.mass(),ratio=1.5;
+r=handle({id:2,type:"editAggregate",body:{id:g.id,mass:g.m*332946*ratio,vx:3,vy:-2}});
+const edited=r.diagnostics.groups.find(q=>q.id===g.id);check("Aggregate mass and COM velocity edit",!!edited&&Math.abs(edited.m/g.m-ratio)<1e-12&&Math.abs(edited.vx*P.AU/P.DAY/1000-3)<1e-10&&Math.abs(edited.vy*P.AU/P.DAY/1000+2)<1e-10);
+check("External mass delta and internal relative velocities preserved",Math.abs(f.mass()-mass-(ratio-1)*g.m)<1e-18&&indices.every((i,k)=>Math.abs((f.p[i][3]-f.p[first][3])-(orig[k][3]-orig[0][3]))<1e-14&&f.p[i][9]===orig[k][9]));
+check("External edit rebases energy",Math.abs(r.diagnostics.drift)<1e-12&&Number.isFinite(r.edit.energyInjected));
+const before=JSON.stringify(f.snapshot());try{handle({id:3,type:"editAggregate",body:{id:g.id,mass:-1}})}catch(e){}check("Invalid aggregate edit is non-mutating",JSON.stringify(f.snapshot())===before);
+r=handle({id:4,type:"editAggregate",body:{id:g.id,x:100000,y:200000}});const moved=r.diagnostics.groups.find(q=>q.id===g.id);check("Position edit resets actual trail",moved&&Math.abs(moved.x*P.AU/1000-100000)<1e-6&&Math.abs(moved.y*P.AU/1000-200000)<1e-6&&moved.trail.length===1);
+const step=handle({id:5,type:"advance",seconds:1,budget:2});check("Kinematics changes between expensive diagnostics",step.diagnostics===r.diagnostics&&step.kinematics.some(q=>q.id===g.id&&q.x!==moved.x));
+check("Thermal response differentiated by composition",F.thermalCoeff(0)>F.thermalCoeff(1)&&F.thermalCoeff(1)>F.thermalCoeff(2)&&F.thermalSound2([0,0,0,0,0,1,0,0,0,0])>F.thermalSound2([0,0,0,0,0,1,0,0,0,2]));
+const pack=GPU.pack(f.p);check("GPU receives identical material parameters",f.p.every((q,i)=>Math.abs(pack.state[i*10+9]-F.thermalCoeff(q[9]))<1e-7));
+const orbit=S.scene("fluidbinary",128,{seed:0,variation:0}),initial=orbit.momentum();const dt=orbit.step(.0001);check("Full-acceleration integration remains finite",dt>0&&orbit.p.every(p=>p.every(Number.isFinite))&&Math.hypot(orbit.momentum().x-initial.x,orbit.momentum().y-initial.y)<1e-18);
+const d=new S.World().reset("fluidmoon",256,{seed:0,variation:0}),beforeM=d.fluid.mass(),beforeP=d.fluid.momentum(),rr=d.refine(),afterP=d.fluid.momentum();check("Manual orbital refinement conserves mass and momentum",rr.added>0&&rr.orbitalAdded>0&&Math.abs(d.fluid.mass()-beforeM)<1e-18&&Math.hypot(afterP.x-beforeP.x,afterP.y-beforeP.y)<1e-19&&Math.abs(afterP.L-beforeP.L)<1e-21);
+const mesh=Grid.mesh(new Float64Array([3e-6,0,0,0,0,0,1e-6,1,1,1]),{x:0,y:0,s:1e6,angle:0},800,600,2);check("Grid intersection reuse reduces field evaluations",mesh.evaluations<mesh.lines.reduce((a,l)=>a+l.length/2,0));
+const gs=new S.World().reset("fluidimpact",1024,{seed:0,variation:0}).metrics().groups;const host=gs.find(g=>g.bound)||gs[0],conics=gs.filter(g=>g!==host).map(g=>R.orbitConic(g,host,P.G)).filter(Boolean);check("Actual Theia scenario has a visible open conic",conics.some(e=>!e.closed&&R.conicPoints(e,10*e.r).length>20));
+const ss=[{m:3e-6,x:400,y:300,soft2:4}];const offsets=[0,.5,1,2].map(strength=>450-Grid.warp(450,300,ss,1e6,50,strength)[0]);check("Visible monotonic grid deformation slider",offsets[0]===0&&offsets[1]>2&&offsets[1]<offsets[2]&&offsets[2]<offsets[3]);
+}
+console.log(count+" total regression tests");

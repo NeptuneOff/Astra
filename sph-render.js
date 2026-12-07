@@ -41,9 +41,26 @@
  if(!(e<1&&a>0&&b>0)||![a,b,angle].every(Number.isFinite))return null;
  return {a,b,e,angle,x:host.x-a*ex,y:host.y-a*ey,collision:a*(1-e)<=g.r+host.r};
 }
+ // Osculating conic in the dominant aggregate's instantaneous rest frame.
+ // Unlike an ellipse-only display, this also represents unbound flybys.
+ function orbitConic(g,host,G){
+  if(!g||!host||g===host||![g.x,g.y,g.vx,g.vy,g.m,g.r,host.x,host.y,host.vx,host.vy,host.m,host.r,G].every(Number.isFinite))return null;
+  const x=g.x-host.x,y=g.y-host.y,vx=g.vx-host.vx,vy=g.vy-host.vy,r=Math.hypot(x,y),mu=G*(g.m+host.m);
+  if(!(mu>0&&r>0))return null;
+  const h=x*vy-y*vx,v2=vx*vx+vy*vy,dot=x*vx+y*vy,p=h*h/mu,ex=((v2-mu/r)*x-dot*vx)/mu,ey=((v2-mu/r)*y-dot*vy)/mu,e=Math.hypot(ex,ey);
+  if(!(p>r*1e-12)||![p,ex,ey,e].every(Number.isFinite))return null;
+  return {x:host.x,y:host.y,p,ex,ey,r,collision:p/(1+e)<=g.r+host.r,closed:e<1}
+ }
+ function conicPoints(e,limit,segments=160){
+  const ecc=Math.hypot(e.ex,e.ey),angle=Math.atan2(e.ey,e.ex),c=Math.cos(angle),s=Math.sin(angle);
+  if(!(limit>0&&e.p>0))return [];
+  const bound=ecc<1,apo=bound?e.p/Math.max(1e-15,1-ecc):Infinity;
+  let extent=Math.PI;if(apo>limit){if(ecc<1e-12||e.p/(1+ecc)>limit)return [];extent=Math.acos(Math.max(-1,Math.min(1,(e.p/limit-1)/ecc)))}
+  const out=[];for(let i=0;i<=segments;i++){const t=-extent+2*extent*i/segments,den=1+ecc*Math.cos(t);if(den<=0)continue;const r=e.p/den,u=r*Math.cos(t),v=r*Math.sin(t);out.push([e.x+u*c-v*s,e.y+u*s+v*c])}return out
+ }
  class Renderer{
- constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false});this.w=1;this.h=1;this.ratio=1;this.sky=document.createElement("canvas");this.atlas={};for(const style of ["smooth","grains"])this.atlas[style]={material:material.map(c=>sprite(c,style==="smooth")),heat:heat.map(c=>sprite(c,style==="smooth"))};this.samples=[];this.frameMs=0;this.quality="auto";this.last=0;this.factor=1;this.visible=0;this.drawFPS=0;this.frameCount=0;this.fpsAt=performance.now();this.drawKey=null;this.drawnParticles=null;this.drawnGroups=null;this.idleSkips=0;this.surface=null;this.surfaceFailed=false;this.surfaceBackend="Sprites 2D";this.surfaceCost=0;this.surfaceSlow=0;this.markerMotion=new OverlayMotion(75);this.orbitMotion=new OverlayMotion(110);this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[]}
- resize(quality=this.quality){if(quality!==this.quality){this.surfaceFailed=false;this.surfaceSlow=0;this.surfaceCost=0;this.drawKey=null}this.quality=quality;const b=this.canvas.getBoundingClientRect();this.w=Math.max(1,b.width);this.h=Math.max(1,b.height);this.ratio=quality==="eco"?1:Math.max(.7,Math.min(devicePixelRatio||1,2)*(quality==="auto"?this.factor:1));const w=Math.round(this.w*this.ratio),h=Math.round(this.h*this.ratio);if(this.canvas.width===w&&this.canvas.height===h&&this.sky.width===w&&this.sky.height===h)return;this.drawKey=null;this.canvas.width=this.sky.width=w;this.canvas.height=this.sky.height=h;this.ctx.setTransform(w/this.w,0,0,h/this.h,0,0);const s=this.sky.getContext("2d");s.fillStyle="#050914";s.fillRect(0,0,w,h);let seed=123456;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};for(let i=0;i<220;i++){const x=random()*w,y=random()*h,a=random();s.fillStyle="rgba(170,192,218,"+(.08+.45*a)+")";s.fillRect(x,y,a>.98?2:1,a>.98?2:1)}}
+ constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false});this.w=1;this.h=1;this.ratio=1;this.sky=document.createElement("canvas");this.matterLayer=document.createElement("canvas");this.matterCtx=this.matterLayer.getContext("2d");this.matterKey=null;this.matterParticles=null;this.atlas={};for(const style of ["smooth","grains"])this.atlas[style]={material:material.map(c=>sprite(c,style==="smooth")),heat:heat.map(c=>sprite(c,style==="smooth"))};this.samples=[];this.frameMs=0;this.quality="auto";this.last=0;this.factor=1;this.visible=0;this.drawFPS=0;this.frameCount=0;this.fpsAt=performance.now();this.drawKey=null;this.drawnParticles=null;this.drawnGroups=null;this.idleSkips=0;this.surface=null;this.surfaceFailed=false;this.surfaceBackend="Sprites 2D";this.surfaceCost=0;this.surfaceSlow=0;this.markerMotion=new OverlayMotion(48);this.orbitMotion=new OverlayMotion(95);this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[]}
+ resize(quality=this.quality){if(quality!==this.quality){this.surfaceFailed=false;this.surfaceSlow=0;this.surfaceCost=0;this.drawKey=null}this.quality=quality;const b=this.canvas.getBoundingClientRect();this.w=Math.max(1,b.width);this.h=Math.max(1,b.height);this.ratio=quality==="eco"?1:Math.max(.7,Math.min(devicePixelRatio||1,2)*(quality==="auto"?this.factor:1));const w=Math.round(this.w*this.ratio),h=Math.round(this.h*this.ratio);if(this.canvas.width===w&&this.canvas.height===h&&this.sky.width===w&&this.sky.height===h)return;this.drawKey=null;this.canvas.width=this.sky.width=this.matterLayer.width=w;this.canvas.height=this.sky.height=this.matterLayer.height=h;this.matterKey=null;this.ctx.setTransform(w/this.w,0,0,h/this.h,0,0);this.matterCtx.setTransform(w/this.w,0,0,h/this.h,0,0);const s=this.sky.getContext("2d");s.fillStyle="#050914";s.fillRect(0,0,w,h);let seed=123456;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};for(let i=0;i<220;i++){const x=random()*w,y=random()*h,a=random();s.fillStyle="rgba(170,192,218,"+(.08+.45*a)+")";s.fillRect(x,y,a>.98?2:1,a>.98?2:1)}}
  gridPath(lines,from=null,u=1){const path=new Path2D();for(let j=0;j<lines.length;j++){const line=lines[j],old=from?.[j];const point=i=>old?old[i]+(line[i]-old[i])*u:line[i];path.moveTo(point(0),point(1));for(let i=2;i<line.length;i+=2)path.lineTo(point(i),point(i+1))}return path}
  gridBlend(g,now){const u=Math.max(0,Math.min(1,(now-g.last)/g.duration));return u*u*(3-2*u)}
  drawGravityGrid(now,p,cam,strength){
@@ -57,26 +74,32 @@
   }
   this.gridCache={key,p,last:now,lines:m.lines,from,duration,path:this.gridPath(m.lines),spacing:m.spacing}
  }
- const ctx=this.ctx;ctx.strokeStyle=strength?"#42647d66":"#263b4d55";ctx.lineWidth=1;const g=this.gridCache,u=g.from?this.gridBlend(g,now):1;this.gridAnimating=!!g.from&&u<1;const path=this.gridAnimating?this.gridPath(g.lines,g.from,u):g.path;if(!this.gridAnimating)g.from=null;const k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-this.w/2,-this.h/2);ctx.lineWidth=1/ratio;ctx.stroke(path);ctx.restore()
+ const ctx=this.ctx;ctx.strokeStyle=strength?"#527b9a91":"#263b4d55";ctx.lineWidth=1;const g=this.gridCache,u=g.from?this.gridBlend(g,now):1;this.gridAnimating=!!g.from&&u<1;const path=this.gridAnimating?this.gridPath(g.lines,g.from,u):g.path;if(!this.gridAnimating)g.from=null;const k=g.key,ratio=cam.s/k[2],angle=cam.angle-k[5],dx=k[3]-cam.x,dy=k[4]-cam.y,cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s;ctx.save();ctx.translate(this.w/2+dx*cs+dy*sn,this.h/2+dx*sn-dy*cs);ctx.rotate(angle);ctx.scale(ratio,ratio);ctx.translate(-this.w/2,-this.h/2);ctx.lineWidth=1/ratio;ctx.lineJoin="round";ctx.lineCap="round";ctx.miterLimit=1;ctx.stroke(path);ctx.restore()
  }
- resetAggregateMarkers(){this.markerMotion.clear();this.orbitMotion.clear();this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[];this.gridCache=null;this.gridAnimating=false;this.drawKey=null}
+ resetAggregateMarkers(){this.markerMotion.clear();this.orbitMotion.clear();this.markerAt=null;this.markerGroups=null;this.markerAnimating=false;this.orbitAnimating=false;this.displayMarkers=[];this.displayOrbits=[];this.gridCache=null;this.gridAnimating=false;this.drawKey=null}
+ prepareMarkers(now,cam,groups,labels=true){
+  if(this.markerAt===now&&this.markerGroups===groups)return;
+  this.markerAt=now;this.markerGroups=groups;
+  const eps=Math.max(1e-15,.04/cam.s),motion=this.markerMotion.update(groups.map((g,i)=>({id:g.id??i,target:[g.x,g.y,Math.log(Math.max(1e-30,g.r))],tolerance:[eps,eps,5e-5]})),now);
+  this.displayMarkers=motion.values.map(([x,y,r],i)=>({id:groups[i].id,x,y,r:Math.exp(r)}));this.markerAnimating=motion.active&&(labels||!!this.markerFollowing)
+ }
  updateOrbits(now,cam,options){
- if(!options.orbits){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
- const host=options.groups.find(g=>g.bound);if(!host){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
- const valid=[];for(const g of options.groups){const ellipse=orbitEllipse(g,host,options.G);if(ellipse)valid.push({g,ellipse})}
- const eps=Math.max(1e-15,.08/cam.s),entries=valid.map(({g,ellipse:e})=>({id:(host.id??0)+":"+(g.id??options.groups.indexOf(g)),target:[e.x,e.y,Math.log(e.a),Math.log(e.b),e.angle],tolerance:[eps,eps,1e-4,1e-4,1e-4],angleIndex:4})),motion=this.orbitMotion.update(entries,now);
- this.orbitAnimating=motion.active;this.displayOrbits=valid.map(({g,ellipse:e},i)=>{const [x,y,a,b,angle]=motion.values[i];return {g,ellipse:{...e,x,y,a:Math.exp(a),b:Math.exp(b),angle}}});
+  if(!options.orbits){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
+  const host=options.groups.find(g=>g.bound)||options.groups[0];if(!host){this.orbitMotion.clear();this.orbitAnimating=false;this.displayOrbits=[];return}
+  const valid=[];for(const g of options.groups){if(options.trailBoundOnly&&!g.bound)continue;const orbit=orbitConic(g,host,options.G);if(orbit)valid.push({g,orbit})}
+  const eps=Math.max(1e-15,.06/cam.s),entries=valid.map(({g,orbit:e})=>({id:(host.id??0)+":"+(g.id??options.groups.indexOf(g)),target:[e.x,e.y,Math.log(e.p),e.ex,e.ey],tolerance:[eps,eps,1e-4,1e-5,1e-5]})),motion=this.orbitMotion.update(entries,now);
+  this.orbitAnimating=motion.active;this.displayOrbits=valid.map(({g,orbit:e},i)=>{const [x,y,p,ex,ey]=motion.values[i];return {g,orbit:{...e,x,y,p:Math.exp(p),ex,ey}}})
  }
  drawOrbits(ctx,cam,options){
- if(!options.orbits)return;
- const host=options.groups.find(g=>g.bound);if(!host)return;
- const selected=options.groups[options.selected],limit=options.trailCount??8,valid=options.animatedOrbits?this.displayOrbits:options.groups.map(g=>({g,ellipse:orbitEllipse(g,host,options.G)})).filter(q=>q.ellipse);
- const visible=valid.slice(0,limit),chosen=valid.find(q=>q.g===selected);if(chosen&&!visible.includes(chosen))visible[visible.length-1]=chosen;
- ctx.save();ctx.setLineDash([6,5]);ctx.lineCap="round";
- for(const {g,ellipse:e} of visible){const [x,y]=cam.screen(e.x,e.y,this.w,this.h),a=e.a*cam.s,b=e.b*cam.s;if(![x,y,a,b].every(Number.isFinite)||a>1e9||b<.01)continue;
-  const active=g===selected;ctx.strokeStyle=e.collision?"#e6a06a":active?"#b6fff5":"hsl("+((g.id??0)*137.508%360)+" 75% 65%)";ctx.globalAlpha=active?.9:.55;ctx.lineWidth=active?1.8:1;ctx.beginPath();ctx.ellipse(x,y,a,b,cam.angle-e.angle,0,Math.PI*2);ctx.stroke()
- }
- ctx.restore()
+  if(!options.orbits)return;
+  const host=options.groups.find(g=>g.bound)||options.groups[0];if(!host)return;
+  const selected=options.groups[options.selected],limit=options.trailCount??8,valid=options.animatedOrbits?this.displayOrbits:options.groups.filter(g=>!options.trailBoundOnly||g.bound).map(g=>({g,orbit:orbitConic(g,host,options.G)})).filter(q=>q.orbit);
+  const visible=valid.slice(0,limit),chosen=valid.find(q=>q.g===selected);if(chosen&&!visible.includes(chosen))visible[visible.length-1]=chosen;
+  ctx.save();ctx.setLineDash([6,4]);ctx.lineCap="round";ctx.lineJoin="round";
+  for(const {g,orbit:e} of visible){const active=g===selected,range=Math.max(2*e.r,3*Math.hypot(this.w,this.h)/cam.s,Math.hypot(e.x-(cam.x??0),e.y-(cam.y??0))+2*Math.hypot(this.w,this.h)/cam.s),points=conicPoints(e,range,this.quality==="eco"?96:192);if(points.length<2)continue;
+   ctx.strokeStyle=e.collision?"#ffb075":active?"#c5fff7":"hsl("+((g.id??0)*137.508%360)+" 80% 73%)";ctx.globalAlpha=active?.98:.78;ctx.lineWidth=active?2:1.35;ctx.beginPath();let started=false;for(const point of points){const [x,y]=cam.screen(point[0],point[1],this.w,this.h);if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1e8||Math.abs(y)>1e8){started=false;continue}if(started)ctx.lineTo(x,y);else{ctx.moveTo(x,y);started=true}}ctx.stroke()
+  }
+  ctx.restore()
  }
  drawTrails(ctx,cam,options){
  if(!options.trails)return;
@@ -91,22 +114,25 @@
  }
  ctx.restore()
  }
- draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval)return;this.last=now;const key=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,options.grid,options.gridWarp,options.gridStrength,options.labels,options.trails,options.orbits,options.trailLength,options.trailCount,options.trailBoundOnly,options.selected,options.drag?.x,options.drag?.y,options.drag?.tx,options.drag?.ty,this.quality];const gc=this.gridCache,gridDue=options.grid&&gc&&now-gc.last>=(this.quality==="eco"?220:100)&&(gc.p!==p||gc.key[2]!==cam.s||gc.key[3]!==cam.x||gc.key[4]!==cam.y||gc.key[5]!==cam.angle);if(!gridDue&&!(options.grid&&this.gridAnimating)&&!this.markerAnimating&&!this.orbitAnimating&&this.drawnParticles===p&&this.drawnGroups===options.groups&&this.drawKey&&key.every((v,i)=>v===this.drawKey[i])){this.idleSkips++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0}return}this.drawKey=key;this.drawnParticles=p;this.drawnGroups=options.groups;const eps=Math.max(1e-15,.06/cam.s),motion=this.markerMotion.update(options.groups.map((g,i)=>({id:g.id??i,target:[g.x,g.y,Math.log(Math.max(1e-30,g.r))],tolerance:[eps,eps,1e-4]})),now);this.displayMarkers=motion.values.map(([x,y,r])=>({x,y,r:Math.exp(r)}));this.markerAnimating=options.labels&&motion.active;this.updateOrbits(now,cam,options);const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
+ draw(now,p,cam,options){const interval=this.quality==="eco"?32:15;if(now-this.last<interval-2)return;this.last=now;const key=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,options.grid,options.gridWarp,options.gridStrength,options.labels,options.trails,options.orbits,options.trailLength,options.trailCount,options.trailBoundOnly,options.selected,options.drag?.x,options.drag?.y,options.drag?.tx,options.drag?.ty,this.quality];const gc=this.gridCache,gridDue=options.grid&&gc&&now-gc.last>=(this.quality==="eco"?220:100)&&(gc.p!==p||gc.key[2]!==cam.s||gc.key[3]!==cam.x||gc.key[4]!==cam.y||gc.key[5]!==cam.angle);if(!gridDue&&!(options.grid&&this.gridAnimating)&&!this.markerAnimating&&!this.orbitAnimating&&this.drawnParticles===p&&this.drawnGroups===options.groups&&this.drawKey&&key.every((v,i)=>v===this.drawKey[i])){this.idleSkips++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0}return}this.drawKey=key;this.drawnParticles=p;this.drawnGroups=options.groups;this.prepareMarkers(now,cam,options.groups,options.labels);this.updateOrbits(now,cam,options);const t=performance.now(),ctx=this.ctx,w=this.w,h=this.h;ctx.drawImage(this.sky,0,0,w,h);const cs=Math.cos(cam.angle)*cam.s,sn=Math.sin(cam.angle)*cam.s,xx=w/2,yy=h/2;
  if(options.grid)this.drawGravityGrid(now,p,cam,options.gridWarp===false?0:options.gridStrength??1);
- this.drawOrbits(ctx,cam,{...options,animatedOrbits:true});
- this.drawTrails(ctx,cam,options);
- let visible=0,rendered=false;const wantsSurface=options.style==="surface"&&this.quality!=="eco";
- if(wantsSurface&&!this.surfaceFailed){try{if(!this.surface)this.surface=new window.AstraSurface();if(this.quality==="auto"&&this.surface.software)throw Error("GPU graphique logiciel");const start=performance.now();visible=this.surface.draw(p,cam,w,h,this.ratio,{...options,eco:this.quality==="auto"&&this.factor<.85});ctx.drawImage(this.surface.canvas,0,0,w,h);this.surfaceCost=.8*this.surfaceCost+.2*(performance.now()-start);this.surfaceBackend="WebGL2 · surface continue";rendered=true;
+
+ const matterKey=[cam.x,cam.y,cam.s,cam.angle,options.style,options.color,options.join,this.quality,this.factor];const sameMatter=this.matterParticles===p&&this.matterKey&&matterKey.every((v,i)=>v===this.matterKey[i]);
+ if(!sameMatter){const mc=this.matterCtx;mc.clearRect(0,0,w,h);let visible=0,rendered=false;const wantsSurface=options.style==="surface"&&this.quality!=="eco";
+ if(wantsSurface&&!this.surfaceFailed){try{if(!this.surface)this.surface=new window.AstraSurface();if(this.quality==="auto"&&this.surface.software)throw Error("GPU graphique logiciel");const start=performance.now();visible=this.surface.draw(p,cam,w,h,this.ratio,{...options,eco:this.quality==="auto"&&this.factor<.85});mc.drawImage(this.surface.canvas,0,0,w,h);this.surfaceCost=.8*this.surfaceCost+.2*(performance.now()-start);this.surfaceBackend="WebGL2 · surface continue";rendered=true;
  if(this.quality==="auto"&&this.surfaceCost>20){if(++this.surfaceSlow>=6){this.surfaceFailed=true;this.surfaceBackend="Sprites 2D · GPU graphique lent"}}else this.surfaceSlow=0;
  }catch(e){this.surfaceFailed=true;this.surfaceBackend=this.surface?.software?"Sprites 2D · GPU logiciel":"Sprites 2D · repli graphique"}}
- if(!rendered){const smooth=options.style!=="grains",atlas=this.atlas[smooth?"smooth":"grains"][options.color];if(!this.surfaceFailed)this.surfaceBackend=this.quality==="eco"&&options.style==="surface"?"Sprites 2D · économique":"Sprites 2D";for(let i=0;i<p.length;i+=10){const dx=p[i+1]-cam.x,dy=p[i+2]-cam.y,x=xx+dx*cs+dy*sn,y=yy+dx*sn-dy*cs,r=Math.max(.85,Math.min(96,p[i+6]*cam.s*(smooth?.83:.44)));if(x<-r||y<-r||x>w+r||y>h+r)continue;const k=options.color==="heat"?Math.round(Math.min(1,p[i+5]/p[i+8]*4)*23):p[i+9];ctx.drawImage(atlas[k],x-r,y-r,2*r,2*r);visible++}}
+ if(!rendered){const smooth=options.style!=="grains",atlas=this.atlas[smooth?"smooth":"grains"][options.color];if(!this.surfaceFailed)this.surfaceBackend=this.quality==="eco"&&options.style==="surface"?"Sprites 2D · économique":"Sprites 2D";for(let i=0;i<p.length;i+=10){const dx=p[i+1]-cam.x,dy=p[i+2]-cam.y,x=xx+dx*cs+dy*sn,y=yy+dx*sn-dy*cs,r=Math.max(.85,Math.min(96,p[i+6]*cam.s*(smooth?.83:.44)));if(x<-r||y<-r||x>w+r||y>h+r)continue;const k=options.color==="heat"?Math.round(Math.min(1,p[i+5]/p[i+8]*4)*23):p[i+9];mc.drawImage(atlas[k],x-r,y-r,2*r,2*r);visible++}}
 
- this.visible=visible;
+ this.visible=visible;this.matterKey=matterKey;this.matterParticles=p;}
+ ctx.drawImage(this.matterLayer,0,0,w,h);
+ this.drawOrbits(ctx,cam,{...options,animatedOrbits:true});
+ this.drawTrails(ctx,cam,options);
  if(options.labels){ctx.font="11px system-ui";ctx.textAlign="center";for(let i=0;i<options.groups.length;i++){const g=options.groups[i],v=this.displayMarkers[i],x=xx+(v.x-cam.x)*cs+(v.y-cam.y)*sn,y=yy+(v.x-cam.x)*sn-(v.y-cam.y)*cs,r=Math.max(12,v.r*cam.s);if(x+r<0||x-r>w||y+r<0||y-r>h||r>Math.max(w,h)*3)continue;ctx.strokeStyle=i===options.selected?"#8bdcd4":"#8ca7bb55";ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();ctx.fillStyle=i===options.selected?"#b6fff5":"#a8bccc";ctx.fillText("A"+(g.id??i+1)+(g.orbit?.candidate?" · satellite":""),x,y-r-6)}}
  if(options.drag){const a=options.drag;ctx.strokeStyle="#8bdcd4";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(a.tx,a.ty);ctx.stroke()}
  this.frameMs=.9*this.frameMs+.1*(performance.now()-t);this.frameCount++;if(now-this.fpsAt>=1000){this.drawFPS=this.frameCount*1000/(now-this.fpsAt);this.fpsAt=now;this.frameCount=0;if(this.quality==="auto"){const old=this.factor;if(this.frameMs>15)this.factor=Math.max(.7,this.factor-.1);else if(this.frameMs<7)this.factor=Math.min(1,this.factor+.05);if(old!==this.factor)this.resize()}}
  }
  }
- if(typeof module!=="undefined"){module.exports=MarkerMotion;module.exports.orbitEllipse=orbitEllipse;module.exports.OverlayMotion=OverlayMotion}
+ if(typeof module!=="undefined"){module.exports=MarkerMotion;module.exports.orbitEllipse=orbitEllipse;module.exports.orbitConic=orbitConic;module.exports.conicPoints=conicPoints;module.exports.OverlayMotion=OverlayMotion}
  if(typeof window!=="undefined"){window.AstraSPHRenderer=Renderer;window.AstraMarkerMotion=MarkerMotion}
 })();
