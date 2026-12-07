@@ -118,3 +118,10 @@ Priorités suivantes : calculs SPH asynchrones et fragmentation mieux résolue ;
 - Tests : 147 assertions numériques et parcours Chromium élargi.
 
 Priorités restantes : SPH asynchrone et fragments résolus, couplage thermique, moteur massif à grande échelle, relativité générale, localisation et partage cloud. La parité totale avec Universe Sandbox n'est pas démontrée.
+
+## v0.27.0
+
+- Moteur partagé et Worker : expériences complètes à durée fixe, dont SPH, climat, surfaces et évolution stellaire, déportées hors du fil de rendu ; repli local et interruption. Reste : simulation interactive continue asynchrone et synchronisation des commandes en temps réel.
+- Cinéma : export vidéo natif de la scène, 24/30/60 FPS demandés, WebM ou MP4 selon support. Pas d'audio ni de rendu hors ligne déterministe.
+- Validation : 153 assertions, tests navigateur du Worker et de l'export vidéo. Les résultats exacts sont disponibles dans Actions.
+- Les limites physiques des modèles SPH, EOS et de relativité, ainsi que la limite de 200 corps massifs interactifs, restent inchangées. Le GPU n'a pas encore été validé sur matériel compatible.
