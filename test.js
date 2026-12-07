@@ -646,3 +646,19 @@ check("Interpolated rotated mesh shares every grid intersection",from.every(l=>l
 check("Camera rotation does not allocate an oversized grid",g2.evaluations<g.evaluations*1.5);
 }
 console.log(count+" total regression tests");
+
+{
+const P=require("./physics.js"),F=require("./fluid.js"),S=require("./sph-world.js"),Session=require("./sph-session.js"),GPU=require("./sph-gpu.js");
+const m=3e-6,f=new F.Fluid(),mix=Object.fromEntries(F.materials.map(q=>[q.key,1/7]));f.add({m,r:4e-5,x:0,y:0,vx:0,vy:0},256,.32,mix,true);
+const mass=F.materials.map((_,k)=>f.p.filter(p=>p[9]===k).reduce((s,p)=>s+p[0],0));
+check("Seven material mass fractions conserved",mass.every(q=>Math.abs(q-m/7)<1e-18)&&Math.abs(f.mass()-m)<1e-18);
+check("New material IDs survive save/restore",JSON.stringify(F.validate(f.snapshot()))===JSON.stringify(f.snapshot()));
+check("Legacy material IDs stable",F.materials.slice(0,3).map(q=>q.key).join(",")==="iron,rock,water");
+const pack=GPU.pack(f.p);check("GPU coefficients match all seven material types",f.p.every((q,i)=>Math.abs(pack.state[i*10+9]-F.thermalCoeff(q[9]))<1e-7));
+const groups=f.clusters(true,true);check("Composition census is finite and closed",groups.every(g=>g.materials.length===7&&Math.abs(g.materials.reduce((a,b)=>a+b,0)-g.m)<1e-18));
+const before=f.momentum();const dt=f.step(1e-5);check("Mixed matter dynamics finite with conserved momentum",dt>0&&f.p.every(q=>q.every(Number.isFinite))&&Math.hypot(f.momentum().x-before.x,f.momentum().y-before.y)<1e-18);
+const handle=Session(S,F,()=>0);handle({id:1,type:"scene",scene:"empty",count:128});const r=handle({id:2,type:"add",body:{mass:.1,radius:1000,count:128,x:0,y:0,vx:0,vy:0,composition:{iron:.75,nickel:.25}}});
+check("New metal preset placement",r.diagnostics.groups[0].materials[3]>0&&Math.abs(r.diagnostics.mass*332946-.1)<1e-12);
+let rejected=false;try{handle({id:3,type:"add",body:{mass:.1,radius:1000,count:128,x:0,y:0,vx:0,vy:0,composition:{nickel:.8}}})}catch(e){rejected=true}check("Invalid mix rejected",rejected);
+}
+console.log(count+" total regression tests");
