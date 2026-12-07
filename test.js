@@ -426,3 +426,15 @@ const empty=handle({id:3,type:"scene",scene:"empty",count:128});check("Pure SPH 
 const add=handle({id:4,type:"add",body:{mass:1,radius:6371,count:128,x:0,y:0,vx:0,vy:0,iron:.32,water:.1}});check("Pure SPH placement creates only continuous material",add.particles.length===1280&&Math.abs(add.diagnostics.mass*332946-1)<1e-12);
 }
 console.log(count+" total regression tests");
+
+{
+const Grid=require("./gravity-grid.js"),cam={x:0,y:0,s:1e6,angle:0},w=800,h=600,m=3e-6,p=new Float64Array([m,0,0,0,0,0,1e-6,1,1,1]),src=Grid.sources(p,cam,w,h);
+check("Gravity grid preserves projected particle mass",src.length===1&&src[0].m===m);
+const a=Grid.field(450,300,src,cam.s),b=Grid.field(500,300,src,cam.s),expected=P.G*P.AU/P.DAY**2*cam.s**2*m*50/(2500+4)**1.5;
+check("Gravity grid uses softened inverse square acceleration",a[0]<0&&a[1]===0&&Math.abs(a[0]+expected)<1e-10&&Math.abs(a[0]/b[0]-4)<.02);
+const q=Grid.warp(450,300,src,cam.s,50,1);check("Grid bends toward mass with bounded amplitude",q[0]<450&&q[0]>414&&q[1]===300);
+check("Empty field and zero strength preserve grid points",Grid.warp(450,300,[],cam.s,50,1)[0]===450&&Grid.warp(450,300,src,cam.s,50,0)[0]===450);
+const symmetric=Grid.sources(new Float64Array([...p.slice(0,1),-.0001,0,...p.slice(3),...p.slice(0,1),.0001,0,...p.slice(3)]),cam,w,h);check("Gravity grid superposes opposing masses",Math.hypot(...Grid.field(400,300,symmetric,cam.s))<1e-12);
+const flat=Grid.mesh(p,cam,w,h,0),warped=Grid.mesh(p,cam,w,h,1);check("Grid mesh deforms while retaining identical topology",flat.lines.length===warped.lines.length&&flat.lines.some((l,i)=>l.some((v,j)=>v!==warped.lines[i][j]))&&warped.lines.every(l=>l.every(Number.isFinite)));
+}
+console.log(count+" total regression tests");
