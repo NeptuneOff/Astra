@@ -11,7 +11,7 @@ function createCoupling(P,H,M,C){
     for(let i=0;i<count;i++){const angle=i*2.399963229728653,rad=r*Math.sqrt((i+.5)/count),x=rad*Math.cos(angle),y=rad*Math.sin(angle);parts.push({x:(obj.x-n.x)/R+x,y:(obj.y-n.y)/R+y,vx:(obj.vx-n.vx)/V-spin*y,vy:(obj.vy-n.vy)/V+spin*x,m:obj.m/total/count,u:.12*obj.m/total/Math.max(r,.01),kind,rho:0,ax:0,ay:0,du:0})}
   }
   h.p=parts;const com=parts.reduce((s,p)=>({x:s.x+p.m*p.x,y:s.y+p.m*p.y,vx:s.vx+p.m*p.vx,vy:s.vy+p.m*p.vy}),{x:0,y:0,vx:0,vy:0});for(const p of parts){p.x-=com.x;p.y-=com.y;p.vx-=com.vx;p.vy-=com.vy}
-  const E0=h.energy(),duration=Math.min(1.6,4/speed);let steps=0;while(h.t<duration&&steps<220){h.step(Math.min(.012,duration-h.t));steps++}const error=Math.abs(h.energy()-E0)/Math.max(.1,Math.abs(E0));if(!Number.isFinite(error)||error>.12||h.t<duration*.8||parts.some(p=>![p.x,p.y,p.vx,p.vy,p.u].every(Number.isFinite)))return null;
+  const E0=h.energy(),duration=Math.min(1.6,4/speed);let steps=0;while(h.t<duration&&steps<600){h.step(Math.min(.003,duration-h.t));steps++}const error=Math.abs(h.energy()-E0)/Math.max(.1,Math.abs(E0));if(!Number.isFinite(error)||error>.08||h.t<duration*.8||parts.some(p=>![p.x,p.y,p.vx,p.vy,p.u].every(Number.isFinite)))return null;
   const escaped=parts.filter(p=>{const r=Math.hypot(p.x,p.y);return r>1.05&&p.x*p.vx+p.y*p.vy>0&&.5*(p.vx*p.vx+p.vy*p.vy)>1/Math.sqrt(r*r+h.soft*h.soft)});
   const raw=escaped.reduce((s,p)=>s+p.m,0);
   // Return a calibrated proxy: mass fraction and kinetic energy estimated from SPH,
