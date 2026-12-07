@@ -333,7 +333,7 @@ check("Ordinary rigid encounter automatically becomes continuous material",aw.si
 check("Auto-resolution has a dynamic step budget",aw.sim.stepBudget(400)<10);
 check("Auto-resolution survives snapshot validation",U.validate(aw.snapshot()).settings.flags.fxFluidAuto&&U.validate(aw.snapshot()).fluid.p.length===1536);
 snap.settings.flags.fxFluidAuto=false;const old=World.create(snap);old.sim.stepLimit(.01);check("Legacy rigid physics remains available",old.sim.bodies.length===2&&old.state.fluid.p.length===0);
-const large=new Fluid.Fluid();large.add({m,r:R,x:0,y:0,vx:0,vy:0},8192,.32);check("8192 SPH particles can be initialized and saved",Fluid.MAX===32768&&U.validate({...snap,bodies:[],fluid:large.snapshot()}).fluid.p.length===8192);
+const large=new Fluid.Fluid();large.add({m,r:R,x:0,y:0,vx:0,vy:0},8192,.32);check("8192 SPH particles can be initialized and saved",Fluid.MAX===65536&&U.validate({...snap,bodies:[],fluid:large.snapshot()}).fluid.p.length===8192);
 }
 console.log(count+" total regression tests");
 
@@ -505,5 +505,13 @@ console.log(count+" total regression tests");
 const f=new Fluid.Fluid();f.add({m:3e-6,r:4e-5,x:0,y:0,vx:.001,vy:0},128,.32,null,true);for(let i=0;i<32;i++)f.p[i][5]=.001*f.p[i][8];
 const e=f.energyComponents();check("SPH energy reservoirs sum to total energy",Math.abs(e.gravity+e.kinetic+e.thermal+e.compression-e.total)<1e-12*Math.abs(e.gravity)&&e.total===f.energy());
 check("SPH energy reservoirs have physical signs",e.gravity<0&&e.kinetic>0&&e.thermal>0&&e.compression>=0);
+}
+console.log(count+" total regression tests");
+
+{
+const S=require("./sph-world.js"),Enc=require("./encounter.js"),q=Enc.setup({contactAngle:45,escapeRatio:1.05,spinHours:5,spinHours2:-10,count:65536});
+check("Contact calibration and high resolution",Math.abs(q.predicted.angle-45)<1e-10&&Math.abs(q.predicted.escapeRatio-1.05)<1e-12&&q.n1+q.n2===65536&&q.a.matter.spin>0&&q.b.matter.spin<0);
+const w=new S.World().reset("fluidimpact",128,{seed:1,variation:0}),m=w.metrics(),o=m.orbital;
+check("Canonical impact mass and orbital census close",Math.abs(m.mass*332946-1)<1e-12&&Math.abs(o.planet+o.disk+o.escaped+o.unclassified-m.mass)<1e-18);
 }
 console.log(count+" total regression tests");
