@@ -1,6 +1,6 @@
 "use strict";
 function createFluid(P){
-const {G,AU,DAY}=P,MAX=32768,PI=Math.PI;
+const {G,AU,DAY}=P,MAX=65536,PI=Math.PI;
 function validate(d){if(!d)return {p:[]};if(!Array.isArray(d.p)||d.p.length>MAX||d.p.some(p=>!Array.isArray(p)||p.length!==10||!p.every(Number.isFinite)||p[0]<=0||p[5]<0||p[6]<=0||p[7]<=0||p[8]<=0||![0,1,2].includes(p[9])))throw Error("État SPH invalide");return {p:d.p.map(p=>p.slice())}}
 function W(r,h){let q=r/h;return q>=2?0:10/(7*PI*h*h)*(q<1?1-1.5*q*q+.75*q*q*q:.25*(2-q)**3)}
 function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q:-.75*(2-q)**2)}
