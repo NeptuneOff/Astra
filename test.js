@@ -232,3 +232,16 @@ check("Fixed run reproducible from identical snapshot",JSON.stringify(ra.engine.
 const superStart=Lab.scenarios("supernova").bodies[0],superA=U.clone(superStart),superB=U.clone(superStart),dynReplay=require("./dynamics.js"),outA=dynReplay.starState(superA,1e7,20,true),outB=dynReplay.starState(superB,1e7,20,true);
 check("Reproducible stellar ejecta IDs",outA.debris.length>0&&JSON.stringify(outA.debris)===JSON.stringify(outB.debris));
 console.log(count+" total regression tests");
+
+const Interior=require("./interior.js"),insideEarth=P.scenario("earth").bodies[0],earthProfile=Interior.solve(insideEarth),earthFine=Interior.solve(insideEarth,{resolution:192});
+check("Birch-Murnaghan reference density at zero pressure",Interior.density("iron",0)===7874);
+check("Birch-Murnaghan EOS inversion",Math.abs(Interior.pressure("rock",Interior.density("rock",1e11))/1e11-1)<1e-10);
+check("Differentiated hydrostatic Earth converges",earthProfile&&earthProfile.error<1e-6&&earthProfile.radius*P.AU/1000>6000&&earthProfile.radius*P.AU/1000<7000);
+check("Hydrostatic shell mass conservation",Math.abs(earthProfile.profile.reduce((s,p)=>s+p.mass,0)/(insideEarth.m*P.MS)-1)<1e-12);
+check("Hydrostatic pressure decreases outward",earthProfile.profile.every((p,i,a)=>i===0||p.pressure<=a[i-1].pressure));
+check("Hydrostatic central pressure and inertia range",earthProfile.centralPressure>1e11&&earthProfile.centralPressure<1e12&&earthProfile.inertiaFactor>.2&&earthProfile.inertiaFactor<.4);
+check("Hydrostatic radial resolution convergence",Math.abs(earthFine.radius/earthProfile.radius-1)<.005);
+const fiveEarth=Interior.solve({...insideEarth,m:insideEarth.m*5});
+check("Super-Earth radius grows sub-linearly",fiveEarth.radius>earthProfile.radius&&fiveEarth.radius<earthProfile.radius*Math.cbrt(5));
+check("EOS rejects gas giant or unsupported mass",Interior.solve(P.scenario("solar").bodies.find(b=>b.name==="Jupiter"))===null&&Interior.solve({...insideEarth,m:insideEarth.m*20})===null);
+console.log(count+" total regression tests");
