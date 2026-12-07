@@ -464,3 +464,23 @@ check("GPU normalization handles distant coordinates and bulk velocity",u.state.
 check("GPU shader includes all SPH integration stages",["density","acceleration","timestep","drift","kick","finish"].every(name=>GPU.SHADER.includes("fn "+name+"(")));
 }
 console.log(count+" total regression tests");
+
+{
+const S=require("./sph-world.js"),f=new Fluid.Fluid(),R=4e-5,m=3e-6,d=6*R;f.add({m,r:R,x:0,y:0,vx:0,vy:0},32,.32,null,true);f.add({m:m*.03,r:R*.31,x:d,y:0,vx:0,vy:0},32,.25,null,true);const q=S.circular(f.p.slice(0,32),f.p.slice(32));for(let i=32;i<64;i++)f.p[i][4]=q.speed;
+const E=f.energy(),L=f.momentum().L,T=2*Math.PI*d/q.speed;
+let time=0,k=0,min=Infinity,max=0;
+function center(p){let m=0,x=0,y=0;for(const a of p){m+=a[0];x+=a[0]*a[1];y+=a[0]*a[2]}return [x/m,y/m]}
+while(time<2*T&&k<100000){const dt=f.limit([],Math.min(2*T-time,T/500));f.kick([],dt/2);f.drift(dt);f.kick([],dt/2);time+=dt;k++;if(k%50===0){const a=center(f.p.slice(0,32)),b=center(f.p.slice(32)),r=Math.hypot(a[0]-b[0],a[1]-b[1])/d;min=Math.min(min,r);max=Math.max(max,r)}}
+const drift=Math.abs((f.energy()-E)/E),angular=Math.abs((f.momentum().L-L)/L);
+console.log("Two full SPH orbits",JSON.stringify({orbits:time/T,steps:k,min,max,drift,angular}));
+check("Detached SPH satellite remains stable for two full revolutions",time/T>1.999&&min>.98&&max<1.02&&f.clusters().filter(g=>g.bound).length===2);
+check("Long orbital SPH energy and angular momentum remain bounded",drift<1e-4&&angular<1e-10);
+const w=new S.World().reset("empty",128);w.add({mass:1,radius:6371,count:64,x:0,y:0,vx:0,vy:0,iron:.32,water:0});
+w.add({mass:.01,radius:1737,count:32,x:8*R,y:0,vx:0,vy:0,iron:.02,water:0,orbit:true});
+check("Circular placement uses current extended-body gravitational force",w.fluid.p.length===96&&w.fluid.p.slice(64).every(p=>p[4]>0));
+let failed=false;try{w.add({mass:.01,radius:1737,count:32,x:1e-5,y:0,vx:0,vy:0,iron:.02,water:0,orbit:true})}catch{failed=true}
+check("Circular placement inside contact or Roche limit rejected transactionally",failed&&w.fluid.p.length===96);
+const g=new Fluid.Fluid();g.add({m,r:R,x:0,y:0,vx:0,vy:0},128,.32);const fit=g.balance();check("Discrete pressure optimization reduces initial acceleration residual substantially",fit.after<fit.before*.65);
+for(const p of g.p){p[3]=-p[2];p[4]=p[1]}const c=g.geometry(0),lim=g.shearLimiter(c);check("Rigid rotation suppresses artificial viscosity without suppressing gravity",lim.every(x=>x<1e-10));for(const p of g.p){p[3]=-p[1];p[4]=-p[2]}check("Converging material retains shock viscosity",g.shearLimiter(c).every(x=>x>.95));
+}
+console.log(count+" total regression tests");
