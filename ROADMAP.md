@@ -109,3 +109,12 @@ Priorités suivantes : calculs SPH asynchrones et fragmentation mieux résolue ;
 
 - Caméra cinématique enregistrable : points de vue, interpolations, lecture, prévisualisation, scrubbing et sauvegardes. Reste : export vidéo, cibles mobiles liées aux keyframes, replay déterministe de l'évolution physique.
 - Tests : 129 assertions numériques, parcours Chromium étendu à la composition et restauration d'une séquence.
+
+## v0.25.0
+
+- Replay physique : capture d'états complets, lecture, import/export, retour au direct et bifurcation. Reste le journal déterministe complet des commandes utilisateur et le recalcul continu entre images ; la restitution actuelle est par échantillons.
+- Expériences reproductibles : durée fixe et découpage des lots indépendant du rendu, identifiants stellaires déterministes depuis un état commun. Reste validation multiplateforme et exécution asynchrone de l'intégralité du moteur.
+- EOS : résolution hydrostatique différenciée fer/roche/eau par Birch–Murnaghan, profils et application du rayon. Reste EOS thermique/multiphase sous haute pression, gaz géants, convection, couplage automatique à l'évolution.
+- Tests : 147 assertions numériques et parcours Chromium élargi.
+
+Priorités restantes : SPH asynchrone et fragments résolus, couplage thermique, moteur massif à grande échelle, relativité générale, localisation et partage cloud. La parité totale avec Universe Sandbox n'est pas démontrée.
