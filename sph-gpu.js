@@ -13,6 +13,7 @@ struct Force { a:vec2<f32>, du:f32, limit:f32 }
 @group(0) @binding(5) var<storage,read_write> heads:array<atomic<u32>>;
 @group(0) @binding(6) var<storage,read_write> links:array<u32>;
 @group(0) @binding(7) var<storage,read_write> gravities:array<vec2<f32>>;
+@group(0) @binding(8) var<storage,read_write> limiters:array<f32>;
 var<workgroup> tile:array<vec4<f32>,64>;
 var<workgroup> minima:array<f32,64>;
 fn kernel(r:f32,h:f32)->f32{
@@ -65,6 +66,17 @@ fn gravityPass(@builtin(global_invocation_id) id:vec3<u32>,@builtin(local_invoca
 @compute @workgroup_size(64)
 fn refreshPressure(@builtin(global_invocation_id) id:vec3<u32>){let i=id.x;if(i>=params.n){return;}let a=state[i];let ra=rho[i].x;let ta=0.4*a.u/ra;rho[i]=vec4<f32>(ra,a.cs2*max(0.0,ra-a.rho0)/(ra*ra)+ta,ta,sqrt(a.cs2+0.56*a.u));}
 @compute @workgroup_size(64)
+fn shear(@builtin(global_invocation_id) id:vec3<u32>){
+ let i=id.x;if(i>=params.n){return;}let a=state[i];let c=cell(a.pos);let last=i32(params.side)-1;var div=0.0;var curl=0.0;
+ for(var y=max(0,c.y-1);y<=min(last,c.y+1);y++){for(var x=max(0,c.x-1);x<=min(last,c.x+1);x++){
+  for(var j=atomicLoad(&heads[cellIndex(x,y)]);j!=0xffffffffu;j=links[j]){
+   if(j==i){continue;}let b=state[j];let d=a.pos-b.pos;let r2=dot(d,d);let h=0.5*(a.h+b.h);
+   if(r2>0.0&&r2<4.0*h*h){let r=sqrt(r2);let g=gradient(r,h)/r;let v=b.vel-a.vel;div+=b.mass*dot(v,d)*g;curl+=b.mass*(v.y*d.x-v.x*d.y)*g;}
+  }
+ }}
+ let z=rho[i];limiters[i]=abs(div)/(abs(div)+abs(curl)+1e-4*z.x*z.w/a.h);
+}
+@compute @workgroup_size(64)
 fn acceleration(@builtin(global_invocation_id) id:vec3<u32>){
  let i=id.x;if(i>=params.n){return;}let a=state[i];let grav=gravities[i];let ca=rho[i];var signal=ca.w;var hydro=vec2<f32>(0.0);var du=0.0;let cellA=cell(a.pos);let last=i32(params.side)-1;
  for(var y=max(0,cellA.y-1);y<=min(last,cellA.y+1);y++){
@@ -73,7 +85,7 @@ fn acceleration(@builtin(global_invocation_id) id:vec3<u32>){
     if(j==i){continue;}let b=state[j];let d=a.pos-b.pos;let r2=dot(d,d);let h=0.5*(a.h+b.h);
     if(r2>0.0&&r2<4.0*h*h){
      let r=sqrt(r2);let rel=dot(a.vel-b.vel,d);let cb=rho[j];let mu=h*rel/(r2+0.01*h*h);var vis=0.0;
-     if(rel<0.0){let c=sqrt(max(a.cs2,b.cs2)+0.56*max(a.u,b.u));vis=(-c*mu+2.0*mu*mu)/(0.5*(ca.x+cb.x));}
+     if(rel<0.0){let c=sqrt(max(a.cs2,b.cs2)+0.56*max(a.u,b.u));vis=(-c*mu+2.0*mu*mu)/(0.5*(ca.x+cb.x))*0.5*(limiters[i]+limiters[j]);}
      let g=gradient(r,h)/r;hydro-=b.mass*(ca.y+cb.y+vis)*g*d;
      du+=0.5*b.mass*(ca.z+cb.z+vis)*g*rel;
      signal=max(signal,0.5*(ca.w+cb.w)+1.5*max(0.0,-rel/r));
@@ -110,7 +122,7 @@ function pack(p){
  if(minH<2e-6)throw Error("Écart d’échelles incompatible avec Float32");return {state,M,X,Y,VX,VY,L,V,T,D,side:Math.max(1,Math.min(128,Math.floor(1.99999/maxH)))}
 }
 function unpack(p,s,data,elapsed){
- const out=p.map((a,i)=>{const k=i*10,b=a.slice();b[1]=s.X+s.VX*elapsed+data[k]*s.L;b[2]=s.Y+s.VY*elapsed+data[k+1]*s.L;b[3]=s.VX+data[k+2]*s.V;b[4]=s.VY+data[k+3]*s.V;b[5]=data[k+6]*s.V*s.V;return b});
+ const out=p.map((a,i)=>{const k=i*10,b=a.slice();b[1]=a[1]+s.VX*elapsed+(data[k]-s.state[k])*s.L;b[2]=a[2]+s.VY*elapsed+(data[k+1]-s.state[k+1])*s.L;b[3]=a[3]+(data[k+2]-s.state[k+2])*s.V;b[4]=a[4]+(data[k+3]-s.state[k+3])*s.V;b[5]=Math.max(0,a[5]+(data[k+6]-s.state[k+6])*s.V*s.V);return b});
  if(out.some(a=>!a.every(Number.isFinite)||a[5]<0))throw Error("Résultat GPU non fini");
  return out
 }
@@ -120,15 +132,15 @@ async function create(gpu=globalThis.navigator?.gpu){
  const device=await adapter.requestDevice();let dead=false,slot=null;device.lost.then(()=>dead=true);device.addEventListener?.("uncapturederror",()=>dead=true);
  try{
  const mod=device.createShaderModule({code:SHADER});if(mod.getCompilationInfo){const info=await mod.getCompilationInfo(),errors=info.messages.filter(x=>x.type==="error");if(errors.length)throw Error(errors.map(x=>x.message).join("; "))}
- const U=GPUBufferUsage,visibility=GPUShaderStage.COMPUTE,layout=device.createBindGroupLayout({entries:[0,1,2,3,4,5,6,7].map(binding=>({binding,visibility,buffer:{type:binding===4?"uniform":"storage"}}))}),pipelineLayout=device.createPipelineLayout({bindGroupLayouts:[layout]});
- const pipelines={};for(const entryPoint of ["clearGrid","buildGrid","density","gravityPass","refreshPressure","acceleration","timestep","drift","kick","finish"])pipelines[entryPoint]=await device.createComputePipelineAsync({layout:pipelineLayout,compute:{module:mod,entryPoint}});
+ const U=GPUBufferUsage,visibility=GPUShaderStage.COMPUTE,layout=device.createBindGroupLayout({entries:[0,1,2,3,4,5,6,7,8].map(binding=>({binding,visibility,buffer:{type:binding===4?"uniform":"storage"}}))}),pipelineLayout=device.createPipelineLayout({bindGroupLayouts:[layout]});
+ const pipelines={};for(const entryPoint of ["clearGrid","buildGrid","density","gravityPass","refreshPressure","shear","acceleration","timestep","drift","kick","finish"])pipelines[entryPoint]=await device.createComputePipelineAsync({layout:pipelineLayout,compute:{module:mod,entryPoint}});
  function clear(){if(slot){for(const b of slot.buffers)b.destroy();slot=null}}
- function ensure(n){if(slot?.n===n)return slot;clear();const buffers=[],buf=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};const state=buf(n*40,U.STORAGE|U.COPY_DST|U.COPY_SRC),rho=buf(n*16,U.STORAGE),force=buf(n*16,U.STORAGE),time=buf(16,U.STORAGE|U.COPY_DST|U.COPY_SRC),param=buf(16,U.UNIFORM|U.COPY_DST),read=buf(n*40+16,U.MAP_READ|U.COPY_DST),heads=buf(128*128*4,U.STORAGE),links=buf(n*4,U.STORAGE),gravities=buf(n*8,U.STORAGE);const group=device.createBindGroup({layout,entries:[state,rho,force,time,param,heads,links,gravities].map((buffer,binding)=>({binding,resource:{buffer}}))});return slot={n,buffers,state,time,read,group,param}}
+ function ensure(n){if(slot?.n===n)return slot;clear();const buffers=[],buf=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};const state=buf(n*40,U.STORAGE|U.COPY_DST|U.COPY_SRC),rho=buf(n*16,U.STORAGE),force=buf(n*16,U.STORAGE),time=buf(16,U.STORAGE|U.COPY_DST|U.COPY_SRC),param=buf(16,U.UNIFORM|U.COPY_DST),read=buf(n*40+16,U.MAP_READ|U.COPY_DST),heads=buf(128*128*4,U.STORAGE),links=buf(n*4,U.STORAGE),gravities=buf(n*8,U.STORAGE),limiters=buf(n*4,U.STORAGE);const group=device.createBindGroup({layout,entries:[state,rho,force,time,param,heads,links,gravities,limiters].map((buffer,binding)=>({binding,resource:{buffer}}))});return slot={n,buffers,state,time,read,group,param}}
  async function advance(p,days,budget=1){if(dead)throw Error("GPU perdu");const s=pack(p),n=p.length,b=ensure(n),normalized=days/s.T;if(!Number.isFinite(normalized)||normalized<=0||normalized>1e20)throw Error("Pas GPU invalide");
  device.queue.writeBuffer(b.param,0,new Uint32Array([n,s.side,0,0]));device.queue.writeBuffer(b.state,0,s.state);device.queue.writeBuffer(b.time,0,new Float32Array([normalized,0,0,0]));const enc=device.createCommandEncoder();
  function dispatch(entry){const pass=enc.beginComputePass();pass.setPipeline(pipelines[entry]);pass.setBindGroup(0,b.group);pass.dispatchWorkgroups(entry==="timestep"||entry==="finish"?1:entry==="clearGrid"?Math.ceil(s.side*s.side/WG):Math.ceil(n/WG));pass.end()}
  function geometry(){for(const entry of ["clearGrid","buildGrid","density","gravityPass"])dispatch(entry)}
- geometry();for(let i=0;i<budget;i++){if(i)dispatch("refreshPressure");for(const entry of ["acceleration","timestep","drift"])dispatch(entry);geometry();for(const entry of ["acceleration","kick","finish"])dispatch(entry)}
+ geometry();for(let i=0;i<budget;i++){if(i)dispatch("refreshPressure");for(const entry of ["shear","acceleration","timestep","drift"])dispatch(entry);geometry();for(const entry of ["shear","acceleration","kick","finish"])dispatch(entry)}
 
  enc.copyBufferToBuffer(b.state,0,b.read,0,n*40);enc.copyBufferToBuffer(b.time,0,b.read,n*40,16);device.queue.submit([enc.finish()]);await b.read.mapAsync(GPUMapMode.READ);let data;try{data=new Float32Array(b.read.getMappedRange().slice(0))}finally{b.read.unmap()}
  const elapsed=data[n*10+1]*s.T,steps=Math.round(data[n*10+3]);if(dead||!Number.isFinite(elapsed)||elapsed<=0||elapsed>days*(1+1e-5)||steps<1||steps>budget)throw Error("Résultat temporel GPU invalide");
