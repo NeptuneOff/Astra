@@ -526,3 +526,20 @@ let rejected=false;try{Enc.setup({count:Fluid.MAX+1})}catch{rejected=true}check(
 }
 console.log(count+" total regression tests");
 
+{
+const Enc=require("./encounter.js"),D=require("./lunar-diagnostics.cjs"),S=require("./sph-world.js");
+check("Read-only lunar diagnostic synthetic regressions",D.selfTest()==="6 synthetic checks passed");
+const cases=[{}, {speed:9.5,offset:.75},{ratio:.105,speed:9.6,offset:.75}],expected=[23.369178553790828,44.765884596131016,44.926379249813486];
+check("Historical impact reference and A/B contact angles reproduced",cases.every((q,i)=>Math.abs(Enc.setup(q).predicted.angle-expected[i])<1e-8));
+check("Ambiguous, missing and impossible contact parameters rejected",[{contactAngle:45},{contactSpeed:10},{contactAngle:45,contactSpeed:0},{contactAngle:45,contactSpeed:10,escapeRatio:1},{contactAngle:89,escapeRatio:.45}].every(o=>{try{Enc.setup(o);return false}catch{return true}}));
+const o={contactAngle:45,escapeRatio:1,spinHours:5,spinHours2:-10,count:128},q=Enc.setup(o),f=S.scene("fluidcustom",128,o);
+function omega(ids){const c=D.center(f.p,ids);let I=0,L=0;for(const i of ids){const p=f.p[i],x=p[1]-c.x,y=p[2]-c.y;I+=p[0]*(x*x+y*y);L+=p[0]*(x*(p[4]-c.vy)-y*(p[3]-c.vx))}return L/I}
+const a=Array.from({length:q.n1},(_,i)=>i),b=Array.from({length:q.n2},(_,i)=>q.n1+i);
+check("Signed impact spin period is the actual discrete angular velocity",Math.abs(omega(a)-48*Math.PI/5)<1e-8&&Math.abs(omega(b)+48*Math.PI/10)<1e-8);
+const p=[[1],[1]],obj={members:[0,1],safe:true,orbit:{period:8,j:1,phase:0}};let track=D.tracks([], [obj],p,0,1);
+for(let i=1;i<=80;i++){const phase=i*Math.PI/4;track=D.tracks(track.tracks,[{...obj,orbit:{...obj.orbit,phase:Math.atan2(Math.sin(phase),Math.cos(phase))}}],p,i,track.nextId)}
+check("Ten sampled synthetic revolutions recovered and long gaps reset phase",Math.abs(track.tracks[0].phaseOrbits-10)<1e-10&&D.tracks(track.tracks,[obj],p,90,track.nextId).tracks[0].phaseOrbits===0);
+const before=JSON.stringify(f.snapshot()),diag=D.diagnostics(f,Fluid,require("./physics.js"));
+check("Lunar diagnostics do not modify particles and close mass budget",JSON.stringify(f.snapshot())===before&&Math.abs(f.mass()-diag.planet-diag.disk-diag.escaped-diag.unclassified)<1e-18);
+}
+console.log(count+" total regression tests");
