@@ -116,6 +116,10 @@ const assert=require("node:assert/strict");
   await page.locator("#settingsOpen").click();await page.locator("#renderQuality").selectOption("eco");assert.match(await page.locator("#renderStatus").textContent(),/30 FPS/);await page.locator("#renderQuality").selectOption("full");await page.locator("#settingsClose").click();
   await page.locator("#scenario").selectOption("earth");assert.equal(await page.locator("#sphDock").isVisible(),false);
   console.log("Quick particle launcher, scene dock, packed Worker and render quality passed");
+  await page.locator("#collisionOpen").click();await page.locator("#quickResolution").selectOption("1024");await page.locator("#customImpactDetails summary").click();await page.locator("#impactSpeed").fill("0");await page.locator("#customImpactLaunch").click();assert.match(await page.locator("#customImpactStatus").textContent(),/hors limites/);
+  await page.locator("#impactSpeed").fill("20");await page.locator("#impactOffset").fill("0.8");await page.locator("#customImpactLaunch").click();assert.equal(await page.locator("#scenario").inputValue(),"fluidcustom");assert.match(await page.locator("#dockCount").textContent(),/1.?024/);assert.match(await page.locator("#telemetry").textContent(),/Masse SPH/);await page.locator("#scenario").selectOption("earth");
+  console.log("Custom impact builder validation and launch passed");
+
 
 
 
