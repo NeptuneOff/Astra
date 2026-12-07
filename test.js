@@ -260,3 +260,17 @@ check("Shared world snapshot survives validation",U.validate(iw.snapshot()).bodi
 const resumeA=worldRun(worldInput,.4,.1),resumeB=worldRun(worldRun(worldInput,.2,.1),.2,.1);
 check("Shared world resume keeps thermal and orbital state",JSON.stringify(resumeA.bodies)===JSON.stringify(resumeB.bodies)&&resumeA.weatherAccum===resumeB.weatherAccum);
 console.log(count+" total regression tests");
+
+const Kerr=require("./kerr.js");
+check("Kerr Schwarzschild limit",Math.abs(Kerr.isco(0)-6)<1e-12&&Math.abs(Kerr.photonRadius(0)-3)<1e-12&&Kerr.horizon(0)===2);
+check("Kerr spin dependent ISCO",Math.abs(Kerr.isco(.9,1)-2.32088304176)<1e-9&&Math.abs(Kerr.isco(.9,-1)-8.71735227961)<1e-9);
+for(const dir of [-1,1]){
+ const q=Kerr.circular(10,.9,dir),g=new Kerr.Geodesic({...q,a:.9});
+ for(let i=0;i<5000;i++)g.step();
+ check("Kerr circular orbit "+dir,Math.abs(g.r-10)<1e-7&&Math.abs(g.residual())<1e-10);
+ const ph=Kerr.circular(0,.9,dir,true),p=new Kerr.Geodesic({...ph,a:.9,photon:true});for(let i=0;i<100;i++)p.step();
+ check("Kerr equatorial photon orbit "+dir,Math.abs(p.r-ph.r)<1e-6&&Math.abs(p.E-1)<1e-10);
+}
+const kfall=new Kerr.Geodesic({r:6,a:.9,L:0,vr:-.2});for(let i=0;i<10000&&!kfall.captured;i++)kfall.step();
+check("Kerr inward capture",kfall.captured&&Math.abs(kfall.r-Kerr.horizon(.9))<1e-10);
+console.log(count+" total regression tests");
