@@ -1,6 +1,6 @@
-# ASTRA — Matière & gravité (v0.38.0)
+# ASTRA — Matière & gravité (v0.39.0)
 
-**[Jouer](https://neptuneoff.github.io/Astra/?v=0380)**
+**[Jouer](https://neptuneoff.github.io/Astra/?v=0390)**
 
 Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitante. Les scènes et le placement de nouveaux objets utilisent uniquement le modèle hydrodynamique continu : aucun corps rigide, traceur, modèle de fragmentation prédéfini ni mode N-corps alternatif n'est exposé dans le jeu.
 
@@ -12,6 +12,16 @@ Sandbox astronomique 2D consacré exclusivement à la matière SPH auto-gravitan
 - Deux styles visuels du même moteur : matière continue (sprites circulaires superposés à bords doux) et grains circulaires. Coloration matériau ou thermique ; qualité de rendu indépendante de la physique.
 - Raffinement local, suivi des candidats satellites, diagnostics de masse, énergie et agrégats, annulation/rétablissement des modifications, sauvegarde locale, import/export JSON et capture PNG.
 - Les modules historiques restent dans le dépôt pour les tests numériques et l'historique du projet, mais le jeu actuel ne les charge pas comme moteurs alternatifs. Les sauvegardes contenant des corps rigides ou des populations héritées sont refusées. Les anciens laboratoires, replay/cinéma et enregistrement vidéo ne sont pas inclus dans cette interface dédiée.
+
+## Accélération WebGPU SPH (v0.39.0)
+
+Réglages → Calcul physique : **Automatique**, CPU Float64 ou WebGPU Float32 normalisé. Au premier pas, le Worker recherche un adaptateur WebGPU, compile les shaders et vérifie leur résultat sur une collision SPH de référence contre le CPU. En mode automatique, une comparaison de débit sur la scène sélectionne le GPU uniquement si son débit mesuré dépasse celui du CPU d'au moins 12 %. Les adaptateurs logiciels détectés restent sur CPU en automatique ; le mode WebGPU explicite permet de les tester. Le mode GPU utilise des shaders compute pour la densité, pression, viscosité, gravité adoucie, pas temporel global et intégration KDK. La recherche hydrodynamique des voisins utilise une grille de cellules à listes chaînées atomiques ; la gravité reste directe O(N²), par tuiles en mémoire partagée. Les cellules, densités et accélérations gravitationnelles sont réutilisées entre les demi-pas à positions identiques. Les coefficients de pression sont actualisés après modification de l'énergie interne. Les buffers sont réutilisés ; un seul transfert de résultat par lot. Les diagnostics CPU sont espacés à 800 ms en GPU. La population reste plafonnée à 8 192.
+
+Le calcul est exprimé dans un repère barycentrique adimensionné afin de réduire les erreurs Float32. Les propriétés immuables (masse, composition, longueur de lissage, EOS) sont conservées en Float64 côté Worker. Le moteur vérifie l'impulsion linéaire et angulaire par lot ; en cas d'échec, perte du périphérique, écart d'échelles extrême ou dépassement du délai, il revient au CPU depuis le dernier état valide. CPU et GPU ne sont pas bit à bit équivalents : gravité directe GPU contre arbre symétrique CPU à partir de 257 particules, arrondis et ordre d'accumulation différents. Les diagnostics énergétiques restent calculés avec le modèle CPU. Aucun changement de résolution physique n'est imposé. La sélection automatique est empirique sur la scène, pas une garantie de performance.
+
+Profil PC limité : Réglages → Profil PC limité, sélectionne 256 particules pour le prochain chargement, rendu économique immédiatement et calcul automatique. La scène en cours garde ses particules. La télémétrie indique le moteur effectif et le rapport de débit GPU/CPU lorsqu'une comparaison a eu lieu.
+
+Validation Chromium avec adaptateur logiciel WebGPU SwiftShader : exécution effective des shaders, sélection GPU dans le Worker, comparaison des états à la référence CPU. Sur le pas de référence à 128 particules, écart maximal de position normalisé ≈ 5,4e-8 et de vitesse ≈ 1,45e-7. Ces chiffres ne sont pas une mesure de FPS, ni un benchmark de carte physique. Aucun chiffre d'accélération sur le matériel de l'utilisateur n'est affirmé.
 
 ## Variations initiales (v0.38.0)
 
