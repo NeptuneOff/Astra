@@ -676,5 +676,8 @@ const w=new S.World().reset("fluidsulfide",256);for(let i=0;i<4;i++)w.advance(30
 const saved=w.snapshot(),restored=new S.World().restore(saved);check("Chemistry persisted",JSON.stringify(saved.chemistry)===JSON.stringify(restored.snapshot().chemistry));check("Saved product material IDs preserved",restored.fluid.p.some(p=>p[9]===7)&&restored.fluid.p.some(p=>p[9]===8));
 const disabled=new S.World().reset("fluidsulfide",128);disabled.setChemistry(false);disabled.advance(30,8);check("Chemistry off honored",disabled.chemistry.events===0);
 const pack=GPU.pack(f.p);check("GPU supports product parameters",f.p.every((q,i)=>Math.abs(pack.state[i*10+9]-F.thermalCoeff(q[9]))<1e-7));
+const unequal=new F.Fluid(),warm=1e6/(P.AU/P.DAY)**2;unequal.p=[[1e-14,-1e-7,0,1e-5,0,warm,1e-6,1,1e-5,0],[1e-14,1e-7,0,-1e-5,0,warm,1e-6,1,1e-5,5]];const rho=unequal.density();unequal.p.forEach((p,i)=>p[7]=rho[i]);const inv0=F.chemistryInventory(unequal.p),e0=unequal.energy(),p0=unequal.momentum(),rx=F.react(unequal),inv1=F.chemistryInventory(unequal.p),p1=unequal.momentum();
+check("Unequal packet reaction preserves residual and elements",rx.events===1&&unequal.p.length===3&&unequal.p.some(p=>p[9]===5)&&Object.keys(inv0.elements).every(k=>Math.abs(inv0.elements[k]-inv1.elements[k])<1e-25)&&Math.abs(unequal.energy()-e0-rx.heat)<1e-30&&Math.hypot(p1.x-p0.x,p1.y-p0.y)<1e-25&&Math.abs(p1.L-p0.L)<1e-30);
+
 }
 console.log(count+" total regression tests");
