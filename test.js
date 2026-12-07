@@ -336,3 +336,15 @@ snap.settings.flags.fxFluidAuto=false;const old=World.create(snap);old.sim.stepL
 const large=new Fluid.Fluid();large.add({m,r:R,x:0,y:0,vx:0,vy:0},8192,.32);check("8192 SPH particles can be initialized and saved",Fluid.MAX===8192&&U.validate({...snap,bodies:[],fluid:large.snapshot()}).fluid.p.length===8192);
 }
 console.log(count+" total regression tests");
+
+{
+const f=new Fluid.Fluid(),host=P.body("Host capture",1e-6,5000,0,0,0,0,"#abcdef"),m=1e-9,rad=host.r*.1;
+f.add({m,r:rad,x:host.r*.8,y:0,vx:-.0001,vy:.0002},32,.25);
+const input=U.snapshot(new P.Engine([host]),new Camera(),host.id,0);input.fluid=f.snapshot();input.settings={speed:1,scenario:"empty",flags:{fxFluidAuto:false}};
+const w=World.create(input),q=w.sim.bodies[0],mass0=q.m+w.state.fluid.mass(),p0=w.state.fluid.momentum(),x0=q.m*q.vx+p0.x,y0=q.m*q.vy+p0.y;
+w.sim.step(w.sim.stepLimit(.000001));const q1=w.sim.bodies[0],p1=w.state.fluid.momentum();
+check("Rigid host captures intersecting continuous SPH particles",w.state.fluid.p.length===0&&w.sim.events.some(e=>e.text.includes("absorbe")));
+check("SPH capture conserves total mass",Math.abs(q1.m+w.state.fluid.mass()-mass0)<1e-18);
+check("SPH capture conserves total linear momentum",Math.hypot(q1.m*q1.vx+p1.x-x0,q1.m*q1.vy+p1.y-y0)<1e-20);
+}
+console.log(count+" total regression tests");
