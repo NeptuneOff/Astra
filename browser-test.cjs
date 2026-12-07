@@ -79,6 +79,17 @@ const assert=require("node:assert/strict");
   await page.locator("#pauseCam").click();await page.waitForFunction(()=>document.querySelector("#liveWorkerStatus").textContent.includes("Worker actif"));await page.locator("#pauseCam").click();
   await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
   console.log("Massive particle scenarios, saves, promotion and Worker passed");
+  await page.locator("#scenario").selectOption("fluidimpact");
+  assert.match(await page.locator("#telemetry").textContent(),/Particules SPH1024/);
+  await page.locator("#stepCam").click();assert.match(await page.locator("#telemetry").textContent(),/Masse SPH/);
+  await page.locator("#save").click();await page.locator("#scenario").selectOption("empty");await page.locator("#load").click();
+  assert.match(await page.locator("#telemetry").textContent(),/Particules SPH1024/);
+  await page.locator("#pauseCam").click();await page.waitForFunction(()=>document.querySelector("#liveWorkerStatus").textContent.includes("Worker actif"));await page.locator("#pauseCam").click();
+  await page.locator("#scenario").selectOption("earth");await page.locator("details").filter({has:page.locator("#fluidConvert")}).evaluate(e=>e.open=true);
+  await page.locator("#fluidCount").fill("128");await page.locator("#fluidConvert").click();assert.match(await page.locator("#telemetry").textContent(),/Particules SPH128/);
+  await page.locator("#settingsOpen").click();await page.locator("#liveWorkerMode").uncheck();await page.locator("#settingsClose").click();
+  console.log("Continuous SPH main-world scenarios, conversion, saves and Worker passed");
+
 
 
 
