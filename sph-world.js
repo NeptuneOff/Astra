@@ -62,17 +62,17 @@ class World{
  snapshot(){return {version:3,t:this.t,seed:this.seed,variation:this.variation,fluid:this.fluid.snapshot()}}
  add(o){const {mass,radius,count,x,y,vx,vy,iron,water}=o;if(![mass,radius,count,x,y,vx,vy,iron,water].every(Number.isFinite)||mass<=0||mass>100||radius<1||radius>100000||!Number.isInteger(count)||count<32||iron<0||water<0||iron+water>1)throw Error("Paramètres de matière invalides");const f=this.fluid;if(o.orbit){const host=f.clusters(true,true).find(q=>q.bound);if(!host)throw Error("Aucun agrégat lié pour cette orbite");const rr=radius*1000/AU,d=Math.hypot(x-host.x,y-host.y),roche=2.44*rr*Math.cbrt(host.m/(mass*ME));if(d<=Math.max(host.r+rr,roche))throw Error("Orbite trop proche : collision ou marées probables. Éloigner le corps ou utiliser le vecteur manuel.");const added=new F.Fluid();added.add({m:mass*ME,r:rr,x,y,vx:0,vy:0},count,iron,{iron,water,rock:1-iron-water},true);if(f.p.length+count>F.MAX)throw Error("Capacité SPH atteinte");const q=circular(host.members.map(i=>f.p[i]),added.p);for(const p of added.p){p[3]+=host.vx-q.dy/q.r*q.speed;p[4]+=host.vy+q.dx/q.r*q.speed}for(const p of added.p)f.p.push(p);f.cache=null;f.verlet=null}else f.add({m:mass*ME,r:radius*1000/AU,x,y,vx,vy},count,iron,{iron,water,rock:1-iron-water},true);this.initial=f.energy();this.lastMetrics=null}
  editAggregate(o){
- const {id,mass,vx,vy}=o||{},f=this.fluid,tracker=this.aggregateTracker,oldIndex=tracker.previous.findIndex(q=>q.id===id);
- if(!Number.isSafeInteger(id)||oldIndex<0||![mass,vx,vy].every(Number.isFinite)||mass<1e-12||mass>100||Math.hypot(vx,vy)>1000)throw Error("Agrégat ou paramètres invalides (masse 10⁻¹²–100 M⊕, vitesse ≤ 1000 km/s)");
+ const {id,mass,vx,vy,x,y}=o||{},f=this.fluid,tracker=this.aggregateTracker,oldIndex=tracker.previous.findIndex(q=>q.id===id),hasV=vx!==undefined||vy!==undefined,hasPos=x!==undefined||y!==undefined;
+ if(!Number.isSafeInteger(id)||oldIndex<0||(mass!==undefined&&(!Number.isFinite(mass)||mass<1e-12||mass>100))||(hasV&&(![vx,vy].every(Number.isFinite)||Math.hypot(vx,vy)>1000))||(hasPos&&(![x,y].every(Number.isFinite)||Math.hypot(x,y)>1e12))||(mass===undefined&&!hasV&&!hasPos))throw Error("Agrégat ou paramètres invalides (masse 10⁻¹²–100 M⊕, vitesse ≤ 1000 km/s)");
  const all=f.clusters(false,true),old=tracker.previous[oldIndex];let best=null;
  for(const g of all){if(g.count<4)continue;let shared=0;for(const i of g.members)if(tracker.owner[i]===oldIndex)shared+=f.p[i][0];if(shared/Math.max(old.m,g.m)>.5){if(best)throw Error("Sélection ambiguë : choisir à nouveau l’agrégat");best=g}}
  if(!best)throw Error("L’agrégat a changé : sélectionner à nouveau");
- const scale=mass*ME/best.m,dx=vx*1000*DAY/AU-best.vx,dy=vy*1000*DAY/AU-best.vy;
+ const scale=mass===undefined?1:mass*ME/best.m,dx=hasV?vx*1000*DAY/AU-best.vx:0,dy=hasV?vy*1000*DAY/AU-best.vy:0,tx=hasPos?x*1000/AU-best.x:0,ty=hasPos?y*1000/AU-best.y:0;
  const before=f.energy(),mom=f.momentum(),total=f.mass();
- // External sandbox edit at fixed geometry: scale each member's mass and reference surface density together.
+ // External sandbox edit at fixed internal geometry: scale each member's mass and reference surface density together.
  // Preserve composition, relative internal velocities, h, and thermal energy per unit mass.
- for(const i of best.members){const p=f.p[i];p[0]*=scale;p[7]*=scale;p[3]+=dx;p[4]+=dy}
- f.cache=null;f.verlet=null;tracker.previous[oldIndex].m*=scale;
+ for(const i of best.members){const p=f.p[i];p[0]*=scale;p[7]*=scale;p[1]+=tx;p[2]+=ty;p[3]+=dx;p[4]+=dy}
+ f.cache=null;f.verlet=null;tracker.previous[oldIndex].m*=scale;if(hasPos)tracker.previous[oldIndex].trail=[];
  const after=f.energy(),next=f.momentum();this.initial=after;this.lastMetrics=null;
  return {id,massBefore:total,massAfter:f.mass(),energyInjected:after-before,deltaP:[next.x-mom.x,next.y-mom.y],deltaL:next.L-mom.L}
  }
