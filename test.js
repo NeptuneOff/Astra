@@ -591,12 +591,12 @@ const Grid=require("./gravity-grid.js"),P=require("./physics.js"),cam={x:0,y:0,s
 const src=Grid.sources(p,cam,800,600,12,true);
 check("Continuous gravity grid deposition preserves total mass",Math.abs(src.reduce((s,q)=>s+q.m,0)-5e-6)<1e-18);
 const dense=[{m:10,x:400,y:300,soft2:4},{m:3,x:430,y:315,soft2:4}];
-let max=0;for(let x=360;x<=450;x+=3)for(let y=260;y<=350;y+=3){const a=Grid.warp(x,y,dense,1e6,50,2);for(const [dx,dy] of [[.1,0],[0,.1],[.1,.1]]){const b=Grid.warp(x+dx,y+dy,dense,1e6,50,2),ratio=Math.hypot(b[0]-a[0]-dx,b[1]-a[1]-dy)/Math.hypot(dx,dy);max=Math.max(max,ratio)}}
-check("Strong gravity grid displacement is contractive and cannot locally fold",max<.76);
+let max=0,shift=0;for(let x=360;x<=450;x+=3)for(let y=260;y<=350;y+=3){const a=Grid.warp(x,y,dense,1e6,50,2);shift=Math.max(shift,Math.hypot(a[0]-x,a[1]-y));for(const [dx,dy] of [[.1,0],[0,.1],[.1,.1]]){const b=Grid.warp(x+dx,y+dy,dense,1e6,50,2),ratio=Math.hypot(b[0]-a[0]-dx,b[1]-a[1]-dy)/Math.hypot(dx,dy);max=Math.max(max,ratio)}}
+check("Strong gravity grid displacement is contractive and cannot locally fold",max<.76&&shift>1);
 const mesh=Grid.mesh(p,cam,800,600,2),a=Grid.mesh(p,cam,800,600,0);
-const firstHorizontal=a.lines.findIndex(l=>l[0]!==l[2]);let shared=0;
-for(let i=0;i<firstHorizontal;i++)for(let j=firstHorizontal;j<a.lines.length;j++){const v=a.lines[i],h=a.lines[j],ix=Math.round((h[1]-v[1])/(v[3]-v[1])),iy=Math.round((v[0]-h[0])/(h[2]-h[0]));if(ix<0||iy<0||ix*2>=v.length||iy*2>=h.length)continue;if(Math.hypot(v[2*ix]-h[2*iy],v[2*ix+1]-h[2*iy+1])<.001){shared++;check("Warped grid intersection shares same coordinates "+i+"/"+j,Math.hypot(mesh.lines[i][2*ix]-mesh.lines[j][2*iy],mesh.lines[i][2*ix+1]-mesh.lines[j][2*iy+1])<.002)}}
-check("Grid contains shared sampled intersections",shared>0);
+const firstHorizontal=a.lines.findIndex(l=>l[0]!==l[2]);let shared=0,intersectionError=0;
+for(let i=0;i<firstHorizontal;i++)for(let j=firstHorizontal;j<a.lines.length;j++){const v=a.lines[i],h=a.lines[j],ix=Math.round((h[1]-v[1])/(v[3]-v[1])),iy=Math.round((v[0]-h[0])/(h[2]-h[0]));if(ix<0||iy<0||ix*2>=v.length||iy*2>=h.length)continue;if(Math.hypot(v[2*ix]-h[2*iy],v[2*ix+1]-h[2*iy+1])<.001){shared++;intersectionError=Math.max(intersectionError,Math.hypot(mesh.lines[i][2*ix]-mesh.lines[j][2*iy],mesh.lines[i][2*ix+1]-mesh.lines[j][2*iy+1]))}}
+check("Grid contains shared sampled intersections",shared>0&&intersectionError<.002);
 const {OverlayMotion}=require("./sph-render.js"),s=new OverlayMotion(75),ent=(x,r,angle)=>[{id:1,target:[x,r,angle],tolerance:[1e-8,1e-8,1e-8],angleIndex:2}];
 s.update(ent(0,1,Math.PI-.01),0);const b=s.update(ent(10,4,.01),100),mid=s.update(ent(10,4,.01),175),ret=s.update(ent(20,8,.01),175),end=s.update(ent(20,8,.01),675);
 check("Overlay positions and dimensions move progressively",b.values[0][0]===0&&mid.values[0][0]>0&&mid.values[0][0]<10&&mid.values[0][1]>1&&mid.values[0][1]<4);
