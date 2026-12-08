@@ -22,6 +22,25 @@ const expandedPage=await browser.newPage({viewport:{width:1200,height:800}});try
  });
  console.log("Expanded browser worker:",JSON.stringify(result));assert.deepEqual(result,{initial:131072,advanced:131072,restored:131072,finite:true,sameRestore:true,backend:"cpu",advancedTime:true,encounter:131072});
 }finally{await expandedPage.close()}
+const quadPage=await browser.newPage({viewport:{width:1200,height:800}});try{
+ await quadPage.goto("http://127.0.0.1:8174/?experimentalGravity=quadrupole");await quadPage.waitForFunction(()=>document.querySelector("#bootStatus").hidden);
+ assert.match(await quadPage.locator("#engine").textContent(),/QUAD/);assert.equal(await quadPage.locator("#physicsBackend").isDisabled(),true);
+ const q=await quadPage.evaluate(async()=>{
+  const F=window.AstraFluid,W=window.AstraSPHWorld,L=window.AstraSPHSession(W,F,()=>0),n=257,worker=new Worker("sph-worker.js?v=0461&experimentalGravity=quadrupole");
+  let id=0;function call(type,params){return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error("quadrupole Worker timeout")),60000);worker.onmessage=e=>{if(e.data.id!==id)return;clearTimeout(timeout);e.data.ok===false?reject(Error(e.data.error)):resolve(e.data)};worker.onerror=e=>{clearTimeout(timeout);reject(Error(e.message))};worker.postMessage({id:++id,type,backend:"gpu",...params})})}
+  try{
+   const d={scene:"fluidmoon",count:n,options:{seed:7,variation:.35}},a=await call("scene",d),b=L({type:"scene",...d});
+   L.world.fluid.setGravityMode("js").setHydroMode("js");
+   const x=await call("advance",{seconds:.01,budget:1}),y=L({type:"advance",seconds:.01,budget:1});
+   const snapshot={version:3,gravityModel:F.gravityModel,t:x.t,fluid:F.unpack(x.particles),scene:"fluidmoon",seed:7,variation:.35};
+   const restored=await call("restore",{snapshot});let rejected=false;try{W.validate({...snapshot,gravityModel:"monopole"})}catch{rejected=true}
+   const exact=(a,b)=>a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
+   return {model:F.gravityModel,workerModel:x.gravityModel,backend:x.backend,kernel:x.gravityBackend,initial:exact(a.particles,b.particles),step:exact(x.particles,y.particles)&&x.t===y.t,restore:exact(x.particles,restored.particles),rejected};
+  }finally{worker.terminate()}
+ });
+ console.log("Browser quadrupole model:",JSON.stringify(q));assert.deepEqual(q,{model:"quadrupole-experimental",workerModel:"quadrupole-experimental",backend:"cpu",kernel:"quadrupole-wasm",initial:true,step:true,restore:true,rejected:true});
+ assert.equal(await page.evaluate(()=>{try{window.AstraSPHWorld.validate({version:3,gravityModel:"quadrupole-experimental",fluid:{p:[]}});return false}catch{return true}}),true);
+}finally{await quadPage.close()}
 const wasmHydro=await page.evaluate(()=>{const F=window.AstraFluid,W=window.AstraSPHWorld,state=W.scene("fluidimpact",257,{seed:7,variation:.35}).snapshot(),a=new F.Fluid().setHydroMode("js"),b=new F.Fluid().setHydroMode("wasm");a.restore(state);b.restore(state);const dt=a.step(1e-4),db=b.step(1e-4);return {exact:dt===db&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()),backend:b.hydroBackend}});assert.ok(wasmHydro.exact&&wasmHydro.backend==="wasm-simd",JSON.stringify(wasmHydro));console.log("WebAssembly Float64 browser hydro:",JSON.stringify(wasmHydro));
 const wasmGravity=await page.evaluate(()=>{const F=window.AstraFluid,W=window.AstraSPHWorld,state=W.scene("fluidimpact",257,{seed:7,variation:.35}).snapshot(),a=new F.Fluid().setHydroMode("js").setGravityMode("js"),b=new F.Fluid().setHydroMode("js").setGravityMode("wasm");a.restore(state);b.restore(state);const dt=a.step(1e-4),db=b.step(1e-4);return {exact:dt===db&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()),backend:b.gravityBackend}});assert.ok(wasmGravity.exact&&wasmGravity.backend==="wasm",JSON.stringify(wasmGravity));console.log("WebAssembly Float64 browser gravity:",JSON.stringify(wasmGravity));
 const visualMotion=await page.evaluate(()=>{const state=x=>new Float64Array([1,x,0,0,0,0,.1,1,1,0]),a=state(0),b=state(10),m=new window.AstraParticleMotion();m.push(a,a,0,false);m.push(a,b,50,true);const q=m.sample(70,b);return {alpha:q.alpha,x:q.from[0]+(b[1]-q.from[0])*q.alpha,physical:b[1]}});assert.deepEqual(visualMotion,{alpha:.5,x:5,physical:10});

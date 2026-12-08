@@ -27,7 +27,7 @@ function createSPHSession(World,F,clock=()=>performance.now()){
   return out.filter(g=>g.m>0)
  }
  function result(d,advance=null,refinement=null,diagnosticInterval=250){const now=clock();if(d.type!=="advance"||!diagnostics||diagnostics.chemistry?.events!==world.chemistry.events||diagnostics.chemistry?.rejected!==world.chemistry.rejected||now-lastDiag>=Math.max(diagnosticInterval,Math.min(2000,diagnosticMs*8))){diagnostics=world.metrics();diagnosticMs=clock()-now;lastDiag=clock()}
-  return {id:d.id,ok:true,t:world.t,seed:world.seed,variation:world.variation,chemistry:{...world.chemistry,products:world.chemistry.products.slice()},particles:world.fluid.pack(),diagnostics,kinematics:kinematics(),diagnosticAge:Math.max(0,clock()-lastDiag),diagnosticMs,advance,refinement}
+  return {id:d.id,ok:true,gravityModel:F.gravityModel,gravityBackend:world.fluid.gravityBackend,t:world.t,seed:world.seed,variation:world.variation,chemistry:{...world.chemistry,products:world.chemistry.products.slice()},particles:world.fluid.pack(),diagnostics,kinematics:kinematics(),diagnosticAge:Math.max(0,clock()-lastDiag),diagnosticMs,advance,refinement}
  }
  handle.world=world;handle.result=result;return handle;
 }

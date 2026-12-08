@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'sph-quadrupole.cjs'
+      - 'sph-quadrupole.js'
       - 'test-quadrupole.cjs'
       - 'diagnose-quadrupole.cjs'
       - '.github/workflows/quadrupole-prototype.yml'

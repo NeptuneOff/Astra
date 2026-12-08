@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'test-integrated-quadrupole.cjs'
+      - 'sph-quadrupole.js'
+      - 'sph-quadrupole-wasm.cjs'
+      - 'fluid.js'
+      - 'sph-world.js'
       - '.github/workflows/integrated-quadrupole.yml'
   workflow_dispatch:
 permissions:
@@ -20,7 +24,7 @@ jobs:
         shell: bash
         run: |
           if ! command -v clang || ! command -v wasm-ld; then sudo apt-get update && sudo apt-get install -y clang lld; fi
-          clang --target=wasm32 -O3 -ffp-contract=off -fno-fast-math -fno-math-errno -nostdlib -Wl,--no-entry -Wl,-z,stack-size=131072 -Wl,--export=quadrupole_flat -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-quadrupole.wasm tools/sph-quadrupole.c
+          clang --target=wasm32 -O3 -ffp-contract=off -fno-fast-math -fno-math-errno -ffreestanding -nostdlib -Wl,--no-entry -Wl,-z,stack-size=131072 -Wl,--export=quadrupole_flat -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-quadrupole.wasm tools/sph-quadrupole.c
       - name: Validate full experimental model and orbit
         shell: bash
         run: node test-integrated-quadrupole.cjs | tee astra-integrated-quadrupole.jsonl
