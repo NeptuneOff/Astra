@@ -908,3 +908,7 @@ const G=require("./sph-gpu.js");
 check("GPU thermal cache has independent reference pipeline",G.SHADER.includes("fn accelerationReference(")&&G.SHADER.includes("fn thermalSlot(")&&G.SHADER.includes("links[thermalSlot(i)]"));
 for(const n of [128,257,1024,65536]){const groups=Math.ceil(n/64),start=2*n+4097+groups,end=start+n,capacity=Math.min(65536,Math.max(64,2**Math.ceil(Math.log2(n)))),allocated=3*capacity+4097+Math.ceil(capacity/64);check("GPU thermal scratch fits capacity "+n,start>=2*n+4097+groups&&end<=allocated)}
 }
+
+{
+const G=require("./sph-gpu.js");check("Resident geometry refresh stages remain present",G.SHADER.includes("fn refreshPressure(")&&G.SHADER.includes("fn shear(")&&G.SHADER.includes("fn density("));
+}
