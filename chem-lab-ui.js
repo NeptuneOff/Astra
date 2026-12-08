@@ -8,6 +8,20 @@ function syncTools(){for(const b of document.querySelectorAll("[data-tool]"))b.s
 for(const q of C.species){if(q.phase==="solute")continue;const b=document.createElement("button"),swatch=document.createElement("i");b.dataset.species=q.id;b.title=q.name;swatch.style.background=q.color;b.append(swatch,document.createTextNode(q.id));b.onclick=()=>choose(q.id);$("palette").append(b)}
 function filterPalette(){const s=$("search").value.trim().toLowerCase(),cat=$("category").value;for(const b of $("palette").children){const q=C.species[C.index[b.dataset.species]],element=Object.keys(q.formula).length===1;b.hidden=!( (!s||q.id.toLowerCase().includes(s)||q.name.toLowerCase().includes(s))&&(cat==="all"||cat==="element"&&element||cat==="compound"&&!element||cat==="gas"&&q.phase==="gas"||cat==="fusion"&&(q.fusion||q.phase==="water")) )}}
 $("search").oninput=$("category").onchange=filterPalette;
+const E=window.AstraElements,dialog=$("elementsDialog"),grid=$("elementGrid"),detail=$("elementDetail");
+function elementDetail(e){
+ const a=E.availability(e,C);detail.replaceChildren();const h=document.createElement("h3");h.textContent=e.Z+" · "+e.symbol+" — "+e.name;detail.append(h);
+ const p=document.createElement("p");p.textContent=a.level==="pure"?"Corps simple simulable avec les propriétés disponibles.":a.level==="compound"?"Présent dans les composés simulés, mais pas de corps simple déposable.":"Référence uniquement : modèle physique non renseigné.";detail.append(p);
+ for(const q of a.represented){if(q.phase==="solute")continue;const b=document.createElement("button");b.textContent=q.id+" · "+q.name;b.onclick=()=>{$("search").value="";$("category").value="all";filterPalette();choose(q.id);dialog.close()};detail.append(b)}
+}
+function drawElements(){
+ const q=$("elementSearch").value.trim().toLowerCase(),filter=$("elementFilter").value;grid.replaceChildren();let count=0;
+ for(const e of E.elements){const a=E.availability(e,C);if(filter!=="all"&&filter!==a.level)continue;if(q&&![e.name.toLowerCase(),e.symbol.toLowerCase(),String(e.Z)].some(x=>x.includes(q)))continue;
+  const b=document.createElement("button");b.dataset.element=e.symbol;b.dataset.level=a.level;b.title=e.name+" · "+a.level;const n=document.createElement("small"),s=document.createElement("strong");n.textContent=e.Z;s.textContent=e.symbol;b.append(n,s);b.onclick=()=>elementDetail(e);grid.append(b);count++
+ }
+ $("elementCount").textContent=count+" / 118 éléments";
+}
+$("elementsOpen").onclick=()=>{drawElements();detail.textContent="Sélectionner un élément.";dialog.showModal()};$("elementsClose").onclick=()=>dialog.close();$("elementSearch").oninput=$("elementFilter").onchange=drawElements;
 for(const b of document.querySelectorAll("[data-tool]"))b.onclick=()=>{tool=b.dataset.tool;syncTools()};
 function draw(){const mode=$("view").value;for(let k=0;k<lab.cells.length;k++){const c=lab.cells[k],s=C.state(c),o=k*4;let r=8,g=14,b=23;
  if(c.wall){r=95;g=108;b=120}else if(s.moles){if(mode==="voltage"||mode==="joule"){const q=lab.circuit,v=mode==="voltage"?(q?.V[k]||0):Math.log1p(q?.power[k]||0),t=Math.min(1,Math.abs(v)/(mode==="voltage"?Math.max(1,Number($("voltage").value)):1));r=25+230*t;g=35+135*t;b=90+70*(1-t)}else if(mode==="salinity"){const salt=c.n[C.index["NaCl(aq)"]]*C.species[C.index.NaCl].molarMass,water=c.n[C.index.H2O]*s.liquid*C.species[C.index.H2O].molarMass,t=Math.min(1,salt/Math.max(1e-100,salt+water)/.265);r=20+220*t;g=80+120*t;b=130+90*t}else if(mode==="pressure"){const p=Math.min(1,Math.log1p(C.gasState(c,s).P/1000)/Math.log1p(1000));r=25+230*p;g=50+155*p;b=140-90*p}else if(mode==="temperature"){const t=Math.min(1,s.T/1800);r=40+215*t;g=70+100*Math.sin(Math.PI*t);b=210*(1-t)}else if(mode==="phase"){r=g=b=0;for(const q of C.species)if(c.n[q.i]){const p=C.fractions(q,s),a=c.n[q.i]/s.moles;r+=a*(180*p.solid+60*p.liquid+220*p.gas);g+=a*(180*p.solid+180*p.liquid+190*p.gas);b+=a*(180*p.solid+255*p.liquid+130*p.gas)}}else{r=g=b=0;for(let i=0;i<C.species.length;i++){const f=c.n[i]/s.moles;r+=f*rgb[i][0];g+=f*rgb[i][1];b+=f*rgb[i][2]}const alpha=Math.min(1,.2+Math.log1p(s.moles*50));r*=alpha;g*=alpha;b*=alpha}}

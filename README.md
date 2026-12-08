@@ -335,3 +335,7 @@ Flux de gaz activable, pression idéale P=nRT/V accessible et mélange diffusif 
 ### Laboratoire alpha 0.6 — électricité locale
 
 Réseau résistif quasi-statique sur la grille, conductances effectives illustratives selon matière, température et fraction liquide, bornes imposées 0–12 V, solveur de Kirchhoff par gradient conjugué préconditionné, chauffage Joule comptabilisé comme apport externe. Les composants flottants ou ouverts ne dissipent pas. Une résolution non convergée suspend la chauffe. Cartes de potentiel et puissance, expérience de résistance en carbone. Aucun calcul de champ électromagnétique, charge dynamique, arc, électrolyse ni paramètres de conductivité calibrés. Le moteur astronomique reste inchangé.
+
+### Laboratoire alpha 0.7 — table périodique
+
+118 éléments référencés selon l'IUPAC, recherche par symbole/nom/Z, distinction corps simple simulable, composé seulement, référence non simulée. Neuf corps simples supplémentaires (B, Cr, Mn, Co, Mo, Pd, Pt, Kr, Xe), propriétés de référence arrondies, phase fixe et capacité thermique constante. 46 espèces internes dont 45 déposables. Les autres éléments ne reçoivent pas de propriétés fictives et ne sont pas déposables. Les références ne constituent pas une simulation nucléaire ni une couverture chimique exhaustive.

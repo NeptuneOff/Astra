@@ -139,3 +139,12 @@ l.add(0,0,"NaCl",.002,298.15);for(let i=0;i<100;i++)l.solution(l.at(0,0),.05);
 assert(E.conductance(l.at(0,0),C)>0);closed(l);
 }
 console.log("Kirchhoff series/parallel, open circuit, insulator, electrolyte conductance and Joule energy ledger passed");
+
+{
+const E=require("./chem-elements.js");assert.equal(E.elements.length,118);assert.equal(new Set(E.elements.map(e=>e.symbol)).size,118);assert(E.elements.every((e,i)=>e.Z===i+1));assert.equal(E.elements[117].symbol,"Og");
+const available=E.elements.map(e=>E.availability(e,C));assert.equal(available.filter(a=>a.level==="pure").length,29);
+assert.equal(E.availability(E.elements[0],C).level,"compound");assert.equal(E.availability(E.elements[117],C).level,"reference");
+const l=new C.Lab(4,4).setPressureFlow(true);for(const id of ["B","Cr","Mn","Co","Mo","Pd","Pt","Kr","Xe"])l.add(1,1,id,.001,300);
+for(let i=0;i<100;i++)l.step();closed(l);assert(Number.isFinite(C.volume(l.at(1,1))));
+console.log(JSON.stringify({referenceElements:E.elements.length,pure:available.filter(a=>a.level==="pure").length,compoundOnly:available.filter(a=>a.level==="compound").length,species:C.species.length,depositable:C.species.filter(q=>q.phase!=="solute").length}));
+}
