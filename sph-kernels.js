@@ -8,30 +8,31 @@
   if(!module){const bytes=typeof Buffer!=="undefined"?Uint8Array.from(Buffer.from(BINARY,"base64")):Uint8Array.from(atob(BINARY),s=>s.charCodeAt(0));module=new WebAssembly.Module(bytes)}
   const {memory,__heap_base,hydro_scalar,hydro_simd,shear_pairs}=new WebAssembly.Instance(module).exports;
   let cached=null,key="";
-  function workspace(c,p){
+  function workspace(c,p,velocity=null){
    const n=p.length,count=c.count;if(!c.indices||!c.neighbours||!c.kernels||c.indices.length!==2*count||c.neighbours.length!==4*count||c.kernels.length!==2*count)throw Error("Invalid cached pair layout");
    let cursor=Number(__heap_base.value),offsets=[];
    function reserve(bytes){cursor=Math.ceil(cursor/8)*8;const ptr=cursor;cursor+=bytes;return ptr}
    const pi=reserve(count*8),pg=reserve(count*32),pk=reserve(count*16);
    for(let j=0;j<12;j++)offsets.push(reserve(n*8));
    const pages=Math.ceil(cursor/65536);if(pages>memory.buffer.byteLength/65536)memory.grow(pages-memory.buffer.byteLength/65536);
-   const nextKey=n+":"+count;
-   if(cached!==c||key!==nextKey){new Uint32Array(memory.buffer,pi,count*2).set(c.indices);new Float64Array(memory.buffer,pg,count*4).set(c.neighbours);new Float64Array(memory.buffer,pk,count*2).set(c.kernels);cached=c;key=nextKey}
-   const views=offsets.map(ptr=>new Float64Array(memory.buffer,ptr,n)),[m,vx,vy,cs]=views;
-   m.set(c.columns.m);
-   for(let i=0;i<n;i++){const q=p[i];vx[i]=q[3];vy[i]=q[4];cs[i]=q[8]}
+   const nextKey=n+":"+count,views=offsets.map(ptr=>new Float64Array(memory.buffer,ptr,n)),[m,vx,vy,cs]=views;
+   // Mass belongs to the immutable geometry epoch, like the pair arrays.
+   // Velocity and sound coefficient must be refreshed even without drift.
+   if(cached!==c||key!==nextKey){new Uint32Array(memory.buffer,pi,count*2).set(c.indices);new Float64Array(memory.buffer,pg,count*4).set(c.neighbours);new Float64Array(memory.buffer,pk,count*2).set(c.kernels);m.set(c.columns.m);cached=c;key=nextKey}
+   if(velocity){if(velocity.vx.length!==n||velocity.vy.length!==n||velocity.cs.length!==n)throw Error("Invalid velocity columns");vx.set(velocity.vx);vy.set(velocity.vy);cs.set(velocity.cs)}
+   else for(let i=0;i<n;i++){const q=p[i];vx[i]=q[3];vy[i]=q[4];cs[i]=q[8]}
    return {count,pi,pg,pk,offsets,views}
   }
-  function run(c,p,pressure,tp,ts,lim,ax,ay,du,mode="simd"){
-   const {count,pi,pg,pk,offsets,views}=workspace(c,p),[m,vx,vy,cs,rho,pr,tpr,tsr,l,axr,ayr,dur]=views;
+  function run(c,p,pressure,tp,ts,lim,ax,ay,du,mode="simd",velocity=null){
+   const {count,pi,pg,pk,offsets,views}=workspace(c,p,velocity),[m,vx,vy,cs,rho,pr,tpr,tsr,l,axr,ayr,dur]=views;
    rho.set(c.rho);pr.set(pressure);tpr.set(tp);tsr.set(ts);l.set(lim);axr.set(ax);ayr.set(ay);dur.set(du);
    (mode==="scalar"?hydro_scalar:hydro_simd)(count,pi,pg,pk,...offsets);
    // Commit outputs only after validation, allowing exact JS fallback on error.
    if(!axr.every(Number.isFinite)||!ayr.every(Number.isFinite)||!dur.every(Number.isFinite))throw Error("Nonfinite WebAssembly hydro result");
    ax.set(axr);ay.set(ayr);du.set(dur);
   }
-  function shear(c,p,sound,signal,div,curl){
-   const {count,pi,pg,pk,offsets,views}=workspace(c,p),[m,vx,vy,s,d,z,w]=views;
+  function shear(c,p,sound,signal,div,curl,velocity=null){
+   const {count,pi,pg,pk,offsets,views}=workspace(c,p,velocity),[m,vx,vy,s,d,z,w]=views;
    d.set(div);z.set(curl);if(signal){s.set(sound);w.set(signal)}
    shear_pairs(count,pi,pg,pk,...offsets.slice(0,7),signal?1:0);
    if(!d.every(Number.isFinite)||!z.every(Number.isFinite)||(signal&&!w.every(Number.isFinite)))throw Error("Nonfinite WebAssembly shear result");

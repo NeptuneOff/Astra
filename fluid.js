@@ -231,7 +231,7 @@ geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
  this.cache={p,root,rho,neighbours,indices,kernels,count,columns,grav:new Map()}
  }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=this.evaluateGravity(c,theta,ax,ay);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 // Balsara limiter: artificial viscosity acts on compression, not orbital shear.
-shearLimiter(c,signal=null,sound=null,internal=false,velocity=null){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho,M=c.columns.m,{vx:VX,vy:VY}=velocity||this.velocityColumns();
+shearLimiter(c,signal=null,sound=null,internal=false,velocity=null){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho,M=c.columns.m,v=velocity||this.velocityColumns(),{vx:VX,vy:VY}=v;
  const visit=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0)=>{if(!r)return;const vx=VX[j]-VX[i],vy=VY[j]-VY[i],d=(vx*dx+vy*dy)*g,z=(vy*dx-vx*dy)*g;div[i]+=M[j]*d;div[j]+=M[i]*d;curl[i]+=M[j]*z;curl[j]+=M[i]*z;if(signal){const s=.5*(sound[i]+sound[j])+1.5*Math.max(0,(vx*dx+vy*dy)/r);signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)}};
  const jsPairs=()=>{if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)visit(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j])}else pairs(c.root,p,visit);};
  this.shearBackend='js';
@@ -239,7 +239,7 @@ shearLimiter(c,signal=null,sound=null,internal=false,velocity=null){const p=this
  const eligible=c.neighbours&&K?.createHydro&&!this.hydroUnavailable&&!this.shearUnavailable&&(forced||(this.hydroMode==='auto'&&this.hydroTrials.get(baseKey)?.choice==='wasm'&&typeof performance!=='undefined'));
  if(eligible){
   const trial=this.shearTrials.get(key)||{runs:0,js:[],wasm:[],choice:null};
-  const compiled=(d,z,s)=>{this.hydroKernel||=K.createHydro();this.hydroKernel.shear(c,p,sound,s,d,z)};
+  const compiled=(d,z,s)=>{this.hydroKernel||=K.createHydro();this.hydroKernel.shear(c,p,sound,s,d,z,v)};
   if(forced||trial.choice==='wasm'){
    try{compiled(div,curl,signal);this.shearBackend='wasm'}catch(e){this.shearUnavailable=true;jsPairs()}
   }else if(trial.choice==='js'){jsPairs()}
@@ -264,7 +264,7 @@ this.hydroBackend='js';
 const forced=this.hydroMode==='wasm'||this.hydroMode==='scalar',eligible=c.neighbours&&K?.createHydro&&!this.hydroUnavailable&&(forced||(this.hydroMode==='auto'&&n>=2048&&c.count>=8192&&typeof performance!=='undefined'));
 if(eligible){
  const key=Math.floor(Math.log2(n))+':'+Math.floor(Math.log2(c.count||1)),trial=this.hydroTrials.get(key)||{runs:0,js:[],wasm:[],choice:null};
- const compiled=(a,b,u)=>{this.hydroKernel||=K.createHydro();this.hydroKernel.run(c,p,pressure,thermalPressure,thermalSound,limiter,a,b,u,this.hydroMode==='scalar'?'scalar':'simd')};
+ const compiled=(a,b,u)=>{this.hydroKernel||=K.createHydro();this.hydroKernel.run(c,p,pressure,thermalPressure,thermalSound,limiter,a,b,u,this.hydroMode==='scalar'?'scalar':'simd',v)};
  if(forced||trial.choice==='wasm'){
   try{compiled(ax,ay,du);this.hydroBackend=this.hydroMode==='scalar'?'wasm-scalar':'wasm-simd'}catch(e){this.hydroUnavailable=true;this.hydroKernel=null;jsHydro()}
  }else if(trial.choice==='js'){jsHydro()}

@@ -950,3 +950,24 @@ for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"]){
  }
 }
 }
+
+{
+// Compare the compiled row and contiguous-column input paths directly.
+// Dynamic velocity changes on a fixed spatial cache must never reuse stale data.
+const F=require("./fluid.js"),S=require("./sph-world.js"),K=require("./sph-kernels.js");
+const row=K.createHydro(),column=K.createHydro(),f=new F.Fluid().setGravityMode("js").setHydroMode("js");
+for(const n of [257,1024,128,512]){
+ f.restore(S.scene("fluidsulfide",n,{seed:7,variation:.35}).snapshot());
+ for(let j=0;j<3;j++){
+  const c=f.geometry(.45),v=f.velocityColumns(),p=f.p,ts=Float64Array.from(p,F.thermalSound2),sound=Float64Array.from(p,(q,i)=>Math.sqrt(q[8]+ts[i])),sig=sound.slice(),sig2=sound.slice(),div=new Float64Array(n),curl=new Float64Array(n),div2=div.slice(),curl2=curl.slice();
+  row.shear(c,p,sound,sig,div,curl);column.shear(c,p,sound,sig2,div2,curl2,v);
+  const equal=(a,b)=>a.every((v,i)=>Object.is(v,b[i]));
+  check("WASM row/column shear exact "+n+"/"+j,equal(div,div2)&&equal(curl,curl2)&&equal(sig,sig2));
+  const tp=Float64Array.from(p,(q,i)=>F.thermalCoeff(q[9])*q[5]*(1/c.rho[i])),pressure=Float64Array.from(p,(q,i)=>q[8]*Math.max(0,c.rho[i]-q[7])*(1/c.rho[i])*(1/c.rho[i])+tp[i]),lim=f.shearLimiter(c),a=new Float64Array(n),b=a.slice(),u=a.slice(),a2=a.slice(),b2=a.slice(),u2=a.slice();
+  row.run(c,p,pressure,tp,ts,lim,a,b,u);column.run(c,p,pressure,tp,ts,lim,a2,b2,u2,"simd",v);
+  check("WASM row/column hydrodynamics exact "+n+"/"+j,equal(a,a2)&&equal(b,b2)&&equal(u,u2));
+  f.kick([],1e-8);
+ }
+ f.drift(1e-6);
+}
+}
