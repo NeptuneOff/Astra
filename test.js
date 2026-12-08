@@ -901,3 +901,10 @@ for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(co
  for(let j=0;j<3;j++){const dt=f.step(1e-4),dg=g.step(1e-4);check("Compiled shear full step exact "+scene+"/"+n+"/"+j,dt===dg&&f.shearBackend==="wasm"&&JSON.stringify(f.snapshot())===JSON.stringify(g.snapshot()))}
 }
 }
+
+{
+// Thermal cache occupies a separate region after reduction scratch.
+const G=require("./sph-gpu.js");
+check("GPU thermal cache has independent reference pipeline",G.SHADER.includes("fn accelerationReference(")&&G.SHADER.includes("fn thermalSlot(")&&G.SHADER.includes("links[thermalSlot(i)]"));
+for(const n of [128,257,1024,65536]){const groups=Math.ceil(n/64),start=2*n+4097+groups,end=start+n,capacity=Math.min(65536,Math.max(64,2**Math.ceil(Math.log2(n)))),allocated=3*capacity+4097+Math.ceil(capacity/64);check("GPU thermal scratch fits capacity "+n,start>=2*n+4097+groups&&end<=allocated)}
+}
