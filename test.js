@@ -745,3 +745,19 @@ check("Gravity SoA storage reused and refreshed after drift",next.x.buffer===buf
 const fresh=new F.Fluid();fresh.restore(f.snapshot());const a=f.forces([],0),b=fresh.forces([],0);
 check("Gravity column refresh matches fresh state exactly",a.ax.every((v,i)=>Object.is(v,b.ax[i])&&Object.is(a.ay[i],b.ay[i])));
 }
+
+{
+// The stable spatial partition must preserve every ID, original order within
+// leaves, and the original quadrant order, while sharing one backing buffer.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidmoon","fluidtide"]){
+ const f=S.scene(scene,257),root=f.geometry(.45).root,leaves=[];
+ function walk(a){if(a.ids)leaves.push(a.ids);else for(const b of a.kids)walk(b)}
+ walk(root);const ids=leaves.flatMap(a=>Array.from(a));
+ check("Spatial leaves share contiguous typed storage "+scene,leaves.every(a=>a instanceof Uint32Array&&a.buffer===leaves[0].buffer)&&leaves[0].buffer.byteLength===f.p.length*4);
+ check("Spatial partition contains each particle exactly once "+scene,ids.length===f.p.length&&new Set(ids).size===f.p.length&&ids.every(i=>i<f.p.length));
+ check("Spatial leaf ordering remains stable "+scene,leaves.every(a=>a.every((v,i)=>!i||a[i-1]<v)));
+ const before=f.momentum();f.step(1e-4);const after=f.momentum();
+ check("Partitioned tree preserves finite dynamics and momentum "+scene,f.p.every(q=>q.every(Number.isFinite))&&Math.hypot(after.x-before.x,after.y-before.y)<1e-18);
+}
+}
