@@ -27,3 +27,5 @@ Run node test.js and browser-test.cjs, compare baseline on identical seeds, fixe
 
 - Batch 3 merged via PR #13, 4c841c16a7bc1daafe0dcd73a9e38dc50fe56217; CI passed run 48015366909.
 - Batch 4: compact-support visual warp indexed by screen tiles in original summation order; exact Float32 mesh vertices in 72 comparisons across 16–4096 particles, camera angles, zoom and rendering quality. WebGPU buffers allocated by power-of-two capacity, preserving current population offsets; mapped readback consumed synchronously without an extra full copy. Added fresh-vs-reused GPU resizing browser test. CI and timing measurements pending. No change to physical equations.
+
+- Batch 4 CI run 48015900054: Node tests passed; browser failed because the new resize fixture requested 64 particles while native scenes require >=128. Corrected fixture to 128,257,128,200; physical acceptance criteria unchanged. Rerun pending.
