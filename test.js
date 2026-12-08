@@ -806,3 +806,21 @@ const old=f.forces(),copy=Array.from(old.ax);
 for(let k=0;k<4;k++){const dt=f.step(1e-4),dg=g.limit([],1e-4);g.kick([],dg/2);g.drift(dg);g.kick([],dg/2);check("Internal step workspace reproduces independent public kicks "+k,dt===dg&&JSON.stringify(f.snapshot())===JSON.stringify(g.snapshot()))}
 check("Internal step workspace preserves public arrays",old.ax.every((v,i)=>Object.is(v,copy[i])));
 }
+
+{
+// Visual interpolation must never modify a physical snapshot, extrapolate
+// beyond an accepted position, or blend incompatible particle populations.
+const {ParticleMotion}=require("./sph-render.js"),state=(x,y,m=1,h=.1,mat=0)=>new Float64Array([m,x,y,0,0,0,h,1,1,mat]);
+const a=state(0,0),b=state(10,20),c=state(20,40),m=new ParticleMotion();
+m.push(a,a,0,false);m.push(a,b,50,true);let q=m.sample(70,b);
+check("Particle interpolation reaches midpoint without extrapolation",q.alpha===.5&&q.from[0]===0&&q.from[1]===0);
+m.push(b,c,70,true);q=m.sample(70,c);
+check("Particle interpolation retargets from displayed position",q.alpha===0&&q.from[0]===5&&q.from[1]===10);
+q=m.sample(90,c);check("Particle interpolation reaches exact accepted position",q.alpha===1&&q.from===null);
+check("Particle interpolation rejects mass changes",!m.push(c,state(30,60,2),100,true));
+check("Particle interpolation rejects smoothing-length changes",!m.push(c,state(30,60,1,.2),110,true));
+check("Particle interpolation rejects material changes",!m.push(c,state(30,60,1,.1,1),120,true));
+check("Particle interpolation rejects population changes",!m.push(c,new Float64Array(20),130,true));
+m.push(a,b,150,true);m.clear();check("Pause snaps visual particles to physical state",m.sample(151,b).alpha===1);
+check("Particle interpolation never modifies physical snapshots",a[1]===0&&b[1]===10&&c[1]===20);
+}
