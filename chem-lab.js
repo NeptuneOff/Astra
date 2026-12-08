@@ -116,15 +116,18 @@ function transfer(a,b,i,n,s,dy=0,liquidOnly=false,vaporOnly=false){
  if(carried>0)transfer(a,b,SOLUTE,carried,s,dy);return n
 }
 class Lab{
- constructor(w=96,h=64){if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w*h>16384)throw Error("Grille invalide");this.w=w;this.h=h;this.cells=Array.from({length:w*h},cell);this.time=0;this.events=new Float64Array(reactions.length);this.externalH=0;this.externalAtoms=Object.fromEntries(Object.keys(atoms).map(e=>[e,0]));this.externalMass=0;this.externalPotential=0;this.gravity=false;this.pressureFlow=false;this.ticks=0;this.dissolved=0;this.crystallized=0}
+ constructor(w=96,h=64){if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w*h>16384)throw Error("Grille invalide");this.w=w;this.h=h;this.cells=Array.from({length:w*h},cell);this.time=0;this.events=new Float64Array(reactions.length);this.externalH=0;this.externalAtoms=Object.fromEntries(Object.keys(atoms).map(e=>[e,0]));this.externalMass=0;this.externalPotential=0;this.gravity=false;this.pressureFlow=false;this.ticks=0;this.dissolved=0;this.crystallized=0;this.electric=false;this.electrodes=new Float64Array(w*h).fill(NaN);this.electricalEnergy=0;this.circuit=null}
  at(x,y){if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=this.w||y>=this.h)throw Error("Cellule hors grille");return this.cells[y*this.w+x]}
  potential(){if(!this.gravity)return 0;let U=0;for(let i=0;i<this.cells.length;i++)U+=mass(this.cells[i])*G*CELL_HEIGHT*(this.h-1-Math.floor(i/this.w));return U}
  setGravity(enabled){const before=this.potential();this.gravity=!!enabled;this.externalPotential+=this.potential()-before;return this}
+ setElectric(enabled){this.electric=!!enabled;this.circuit=null;return this}
+ electrode(x,y,V){this.at(x,y);if(V!==null&&(!Number.isFinite(V)||Math.abs(V)>12))throw Error('Tension locale invalide');this.electrodes[y*this.w+x]=V===null?NaN:V;this.circuit=null;return this}
+ electricalStep(dt){const circuit=typeof module!=="undefined"?require('./chem-circuit.js'):window.AstraCircuit;if(!circuit)throw Error('Module électrique absent');const q=circuit.solve(this,api);this.circuit=q;if(!q.valid)return;let J=0;for(let i=0;i<this.cells.length;i++){const e=q.power[i]*dt;this.cells[i].H+=e;J+=e}this.externalH+=J;this.electricalEnergy+=J}
  setPressureFlow(enabled){this.pressureFlow=!!enabled;return this}
  wall(x,y,enabled=true){const c=this.at(x,y);if(enabled&&c.n.some(n=>n>0))return false;c.wall=!!enabled;return true}
  add(x,y,id,n,T=T0){const c=this.at(x,y),i=idx(id),q=species[i];if(!Number.isFinite(n)||n<0||n>100||!Number.isFinite(T)||T<0||T>10000)throw Error("Apport invalide");if(c.wall)throw Error("Cellule occupée par une paroi");if(q.phase==="solute")throw Error("Le soluté se forme par dissolution");const H=n*molarH(q,T,Number(T<(q.fusion?q.fusion[0]:TM)),Number(T>=TB));c.n[i]+=n;c.H+=H;this.externalH+=H;this.externalMass+=n*q.molarMass;if(this.gravity)this.externalPotential+=n*q.molarMass*G*CELL_HEIGHT*(this.h-1-y);for(const [e,k] of Object.entries(q.formula))this.externalAtoms[e]+=k*n;return this}
  heat(x,y,J){const c=this.at(x,y),{base,moles}=totals(c);if(!Number.isFinite(J)||Math.abs(J)>1e8)throw Error("Chauffage invalide");if(!moles)return 0;const actual=Math.max(J,base-c.H);c.H+=actual;this.externalH+=actual;return actual}
- erase(x,y){const c=this.at(x,y);if(this.gravity)this.externalPotential-=mass(c)*G*CELL_HEIGHT*(this.h-1-y);c.wall=false;for(let i=0;i<N;i++){const q=species[i],n=c.n[i];this.externalMass-=n*q.molarMass;for(const [e,k] of Object.entries(q.formula))this.externalAtoms[e]-=n*k}this.externalH-=c.H;c.n.fill(0);c.H=0}
+ erase(x,y){const c=this.at(x,y);this.electrode(x,y,null);if(this.gravity)this.externalPotential-=mass(c)*G*CELL_HEIGHT*(this.h-1-y);c.wall=false;for(let i=0;i<N;i++){const q=species[i],n=c.n[i];this.externalMass-=n*q.molarMass;for(const [e,k] of Object.entries(q.formula))this.externalAtoms[e]-=n*k}this.externalH-=c.H;c.n.fill(0);c.H=0}
  gasExchange(a,b,dt,dy){
   const A=state(a),B=state(b),ga=gasState(a,A),gb=gasState(b,B),work=this.gravity?dy:0;
   if(ga.n||gb.n){
@@ -218,7 +221,7 @@ class Lab{
    this.events[ri]+=extent;state(c);
   }
  }
- step(dt=.05){if(!Number.isFinite(dt)||dt<=0||dt>.1)throw Error("Pas local : 0 < dt ≤ 0,1 s");for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++){const i=y*this.w+x,a=this.cells[i];if(x+1<this.w)this.exchange(a,this.cells[i+1],dt);if(y+1<this.h)this.exchange(a,this.cells[i+this.w],dt,1)}if(this.gravity)this.settle(dt);for(const c of this.cells){this.react(c,dt);this.solution(c,dt)}this.time+=dt;this.ticks++;return this}
+ step(dt=.05){if(!Number.isFinite(dt)||dt<=0||dt>.1)throw Error("Pas local : 0 < dt ≤ 0,1 s");for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++){const i=y*this.w+x,a=this.cells[i];if(x+1<this.w)this.exchange(a,this.cells[i+1],dt);if(y+1<this.h)this.exchange(a,this.cells[i+this.w],dt,1)}if(this.gravity)this.settle(dt);for(const c of this.cells){this.react(c,dt);this.solution(c,dt)}if(this.electric)this.electricalStep(dt);this.time+=dt;this.ticks++;return this}
  inventory(){let H=0,mass=0;const elements=Object.fromEntries(Object.keys(atoms).map(e=>[e,0])),moles=new Float64Array(N);for(const c of this.cells){H+=c.H;for(let i=0;i<N;i++)moles[i]+=c.n[i]}for(let i=0;i<N;i++){const q=species[i],n=moles[i];mass+=n*q.molarMass;for(const [e,k] of Object.entries(q.formula))elements[e]+=k*n}const potential=this.potential();return {H,potential,totalEnergy:H+potential,mass,elements,moles:Array.from(moles),energyResidual:H+potential-this.externalH-this.externalPotential,massResidual:mass-this.externalMass,atomResidual:Math.max(...Object.keys(elements).map(e=>Math.abs(elements[e]-this.externalAtoms[e])))}}
 }
 const api={Lab,species,index,atoms,reactions,state,fractions,volume,mass,gasState,SALT_RATIO,R,CELL_VOLUME,CELL_HEIGHT,G,T0,TM,TB,LF,LV};

@@ -331,3 +331,7 @@ Flux de gaz activable, pression idéale P=nRT/V accessible et mélange diffusif 
 ### Laboratoire alpha 0.5 — dissolution et cristallisation
 
 37 espèces internes dont 36 directement déposables. NaCl solide et équivalent neutre NaCl(aq), limite de dissolution constante de 0,36 kg/kg d'eau liquide (référence proche de 25 °C : [PubChem](https://pubchem.ncbi.nlm.nih.gov/compound/Sodium-Chloride)), enthalpie de dissolution arrondie +3,9 kJ/mol. Transport du soluté avec l'eau liquide, précipitation en cas de perte du solvant, carte de salinité, bilan des événements. Modèle illustratif : pas d'ions indépendants, pas de courbe de solubilité variable, pas de dépression cryoscopique ni d'élévation du point d'ébullition, volume partiel et cinétique approximatifs. Ces limites ne doivent pas être interprétées comme une prédiction d'équilibre réel.
+
+### Laboratoire alpha 0.6 — électricité locale
+
+Réseau résistif quasi-statique sur la grille, conductances effectives illustratives selon matière, température et fraction liquide, bornes imposées 0–12 V, solveur de Kirchhoff par gradient conjugué préconditionné, chauffage Joule comptabilisé comme apport externe. Les composants flottants ou ouverts ne dissipent pas. Une résolution non convergée suspend la chauffe. Cartes de potentiel et puissance, expérience de résistance en carbone. Aucun calcul de champ électromagnétique, charge dynamique, arc, électrolyse ni paramètres de conductivité calibrés. Le moteur astronomique reste inchangé.

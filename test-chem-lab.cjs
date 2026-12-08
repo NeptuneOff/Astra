@@ -112,3 +112,30 @@ l.add(3,0,"NaCl",.002,300).add(3,0,"H2O",.05,300);
 for(let i=0;i<150;i++)l.step();closed(l);assert(l.inventory().moles[C.index["NaCl(aq)"]]>0);near(l.inventory().elements.Na,.002);near(l.inventory().elements.Cl,.002);
 }
 console.log("Solubility saturation, cooling, crystallization, liquid-only solute transport and conservation passed");
+
+{
+// Analytic uniform series chain: four equal conductances in series.
+const E=require("./chem-circuit.js"),l=new C.Lab(5,2).setElectric(true);
+for(let x=0;x<5;x++)l.add(x,0,"Cu",.03,298.15);
+l.electrode(0,0,1).electrode(4,0,0);
+const q=E.solve(l,C),g=E.conductance(l.at(0,0),C);
+assert(q.valid);for(let x=0;x<5;x++)near(q.V[x],1-x/4);
+near(q.dissipation,g/4);near(q.sourcePower,q.dissipation);assert(q.residual<1e-9);
+const before=l.inventory().H;l.electricalStep(.05);near(l.electricalEnergy,q.dissipation*.05);near(l.inventory().H-before,l.electricalEnergy);closed(l);
+l.erase(2,0);const open=E.solve(l,C);assert(open.valid);near(open.dissipation,0);near(open.V[1],1);near(open.V[3],0);
+l.add(2,0,"SiO2",.03,298.15);near(E.solve(l,C).dissipation,0);
+}
+{
+const E=require("./chem-circuit.js"),l=new C.Lab(5,3);
+for(let y=0;y<3;y++)for(let x=0;x<5;x++)l.add(x,y,"Cu",.03,298.15);
+for(let y=0;y<3;y++){l.electrode(0,y,1);l.electrode(4,y,0)}
+const q=E.solve(l,C);assert(q.valid);near(q.dissipation,3*E.conductance(l.at(0,0),C)/4);
+l.erase(0,0);assert(Number.isNaN(l.electrodes[0]));assert.throws(()=>l.electrode(0,0,13));
+}
+{
+const E=require("./chem-circuit.js"),l=new C.Lab(3,3);
+l.add(0,0,"H2O",.05,298.15);near(E.conductance(l.at(0,0),C),0);
+l.add(0,0,"NaCl",.002,298.15);for(let i=0;i<100;i++)l.solution(l.at(0,0),.05);
+assert(E.conductance(l.at(0,0),C)>0);closed(l);
+}
+console.log("Kirchhoff series/parallel, open circuit, insulator, electrolyte conductance and Joule energy ledger passed");
