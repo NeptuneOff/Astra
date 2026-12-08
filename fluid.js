@@ -67,15 +67,17 @@ function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q
 // Symmetric dual-tree traversal: accepted node pairs exchange equal/opposite
 // forces at their mass centres. Near field and hydrodynamic neighbours stay exact.
 // Flat node arena. All bounds, centres and accumulators retain Float64.
-function tree(p){
+function tree(p,pool=null){
  if(!p.length)return null;
- const ids=new Uint32Array(p.length),scratch=new Uint32Array(p.length),counts=new Uint32Array(4),cursor=new Uint32Array(4);
- for(let i=0;i<ids.length;i++)ids[i]=i;
- let cap=Math.max(16,Math.ceil(p.length/4)),used=0;
- let data=new Float64Array(cap*12),ranges=new Uint32Array(cap*2),children=new Int32Array(cap*4),degree=new Uint8Array(cap);
+ // Only the owning Fluid's current geometry uses this pool. Independent
+ // chemistry and subset diagnostic trees still own their storage.
+ const n=p.length,store=pool||{},idBuffer=store.ids?.length===n?store.ids:new Uint32Array(n),scratch=store.scratch?.length>=n?store.scratch:new Uint32Array(n),counts=store.counts||new Uint32Array(4),cursor=store.cursor||new Uint32Array(4),ids=idBuffer;
+ for(let i=0;i<n;i++)ids[i]=i;
+ let cap=Math.max(16,Math.ceil(n/4),store.degree?.length||0),used=0;
+ let data=store.data?.length===cap*12?store.data:new Float64Array(cap*12),ranges=store.ranges?.length===cap*2?store.ranges:new Uint32Array(cap*2),children=store.children?.length===cap*4?store.children:new Int32Array(cap*4),degree=store.degree?.length===cap?store.degree:new Uint8Array(cap);
  function grow(){cap*=2;const d=new Float64Array(cap*12),r=new Uint32Array(cap*2),c=new Int32Array(cap*4),g=new Uint8Array(cap);d.set(data);r.set(ranges);c.set(children);g.set(degree);data=d;ranges=r;children=c;degree=g}
  function build(start,end,depth=0){
-  if(used===cap)grow();const a=used++,k=a*12;let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+  if(used===cap)grow();const a=used++,k=a*12;degree[a]=0;data[k+10]=data[k+11]=0;let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
   for(let j=start;j<end;j++){const q=p[ids[j]];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}
   const size=Math.max(r-l,t-b);data[k]=m;data[k+1]=x/m;data[k+2]=y/m;data[k+3]=hs/m;data[k+4]=hm;data[k+5]=l;data[k+6]=r;data[k+7]=b;data[k+8]=t;data[k+9]=size;ranges[a*2]=start;ranges[a*2+1]=end;
   if(end-start<=8||depth>=40||size===0)return a;
@@ -85,10 +87,15 @@ function tree(p){
   for(let j=start;j<end;j++){const i=ids[j],q=p[i],c=(q[1]>mx?1:0)+(q[2]>my?2:0);scratch[cursor[c]++]=i}
   ids.set(scratch.subarray(start,end),start);
   const e0=cursor[0],e1=cursor[1],e2=cursor[2];
-  function child(s,e){if(s<e){const c=build(s,e,depth+1);children[a*4+degree[a]++]=c}}
-  child(start,e0);child(e0,e1);child(e1,e2);child(e2,end);return a
+  // Do not capture the old children array across a recursive capacity grow.
+  if(start<e0){const c=build(start,e0,depth+1);children[a*4+degree[a]++]=c}
+  if(e0<e1){const c=build(e0,e1,depth+1);children[a*4+degree[a]++]=c}
+  if(e1<e2){const c=build(e1,e2,depth+1);children[a*4+degree[a]++]=c}
+  if(e2<end){const c=build(e2,end,depth+1);children[a*4+degree[a]++]=c}
+  return a
  }
- build(0,p.length);
+ build(0,n);
+ if(pool)Object.assign(pool,{ids,scratch,counts,cursor,data,ranges,children,degree});
  // Lazy compatibility view for diagnostics; hot traversals use integer nodes.
  function view(a){return {get ids(){return degree[a]?null:ids.subarray(ranges[a*2],ranges[a*2+1])},get kids(){if(!degree[a])return null;return Array.from({length:degree[a]},(_,i)=>view(children[a*4+i]))}}}
  return Object.assign(view(0),{arena:true,particleIds:ids,data,ranges,children,degree,used})
@@ -118,7 +125,7 @@ function gravity(root,p,ax,ay,theta=.45,columns=null){
 
 function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.length/10>MAX)throw Error("Buffer SPH invalide");const p=[];for(let i=0;i<data.length;i+=10)p.push(Array.from(data.subarray(i,i+10)));return {p}}
 class Fluid{
-constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map()}
+constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map();this.treePool={}}
 // Geometry-owned Float64 columns: refreshed at every spatial invalidation.
 // Never use them for a different particle subset or after drift.
 gravityColumns(){const p=this.p,n=p.length,m=this.scratch('gravityMass',n),x=this.scratch('gravityX',n),y=this.scratch('gravityY',n),h=this.scratch('gravityH',n);for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];h[i]=q[6]}return {m,x,y,h}}
@@ -168,7 +175,7 @@ for(let i=0;i<n;i++)p[i][7]=Math.max(.4*c.rho[i],c.rho[i]-coef[i]*c.rho[i]**2/p[
 // Actual support tests and kernel evaluation always use current positions.
 visitNeighbours(root,fn){const p=this.p,n=p.length;let v=this.verlet,valid=!!v&&v.p===p&&v.ref.length===n*3;if(valid){for(let i=0;i<n;i++){const a=p[i],k=i*3,dx=a[1]-v.ref[k],dy=a[2]-v.ref[k+1];if(a[6]!==v.ref[k+2]||dx*dx+dy*dy>(.18*a[6])**2){valid=false;break}}}if(!valid){const idCap=Math.min(4000000,Math.max(1000000,n*100));let ids=new Int32Array(Math.min(idCap,Math.max(64,n*48))),used=0;pairs(root,p,(i,j)=>{if(ids){if(used+2>idCap){ids=null;return}if(used+2>ids.length){const next=new Int32Array(Math.min(idCap,ids.length*2));next.set(ids);ids=next}ids[used++]=i;ids[used++]=j}},1.2);if(!ids){this.verlet=null;return pairs(root,p,fn)}const ref=new Float64Array(n*3);for(let i=0;i<n;i++){ref[i*3]=p[i][1];ref[i*3+1]=p[i][2];ref[i*3+2]=p[i][6]}v=this.verlet={p,ref,ids:ids.subarray(0,used)};this.neighbourBuilds++}else this.neighbourReuses++;let count=0;const ids=v.ids;for(let k=0;k<ids.length;k+=2){const i=ids[k],j=ids[k+1],a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])*.5;if(r2<4*h*h){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}return count}
 geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
- const root=tree(p),rho=new Float64Array(n);for(let i=0;i<n;i++)rho[i]=p[i][0]*W(0,p[i][6]);
+ const root=tree(p,this.treePool),rho=new Float64Array(n);for(let i=0;i<n;i++)rho[i]=p[i][0]*W(0,p[i][6]);
  // Preserve pair order and Float64 geometry; only integral indices use Uint32.
  const pairCap=Math.min(1200000,Math.max(300000,n*40)),capacity=Math.min(pairCap,Math.max(16,n*20));
  let data=this.geometryBuffer?.length>=capacity*4?this.geometryBuffer:new Float64Array(capacity*4);
@@ -206,7 +213,7 @@ refine(bodies=[],cloud=[],maxNew=256,orbitalPriority=null){
  const orbitalAdded=rank.reduce((s,q)=>s+(orbitalPriority?.[q.i]>0?1:0),0),indices=new Set(rank.map(q=>q.i)),before=this.energy(bodies)+this.crossEnergy(cloud),scale=Math.abs(this.geometry(n<=256?0:.45).grav.get(n<=256?0:.45).stats.E)+Math.abs(before),candidate=new Fluid();
  for(let i=0;i<n;i++){const p=this.p[i];if(!indices.has(i)){candidate.p.push(p.slice());continue}const angle=i*2.399963229728653,d=p[6]*.25;for(const sign of [-1,1]){const q=p.slice();q[0]/=2;q[1]+=sign*d*Math.cos(angle);q[2]+=sign*d*Math.sin(angle);q[6]/=Math.sqrt(2);candidate.p.push(q)}}
  const after=candidate.energy(bodies)+candidate.crossEnergy(cloud),error=Math.abs(after-before)/Math.max(1e-100,scale);if(!Number.isFinite(error)||error>.02)return {added:0,error,reason:"energy"};
- this.p=candidate.p;this.cache=candidate.cache;this.geometryBuffer=candidate.geometryBuffer;this.geometryIds=candidate.geometryIds;this.kernelBuffer=candidate.kernelBuffer;for(const name of ['gravityMass','gravityX','gravityY','gravityH']){const a=candidate.scratchBuffers.get(name);if(a)this.scratchBuffers.set(name,a)};return {added:rank.length,orbitalAdded,error,reason:"ok"}
+ this.p=candidate.p;this.cache=candidate.cache;this.treePool=candidate.treePool;this.geometryBuffer=candidate.geometryBuffer;this.geometryIds=candidate.geometryIds;this.kernelBuffer=candidate.kernelBuffer;for(const name of ['gravityMass','gravityX','gravityY','gravityH']){const a=candidate.scratchBuffers.get(name);if(a)this.scratchBuffers.set(name,a)};return {added:rank.length,orbitalAdded,error,reason:"ok"}
 }
 captureCandidates(bodies,dt){const hits=new Map();if(!bodies.length)return hits;for(let i=0;i<this.p.length;i++){const p=this.p[i];let chosen=null,best=Infinity;for(const b of bodies){const vx=p[3]-b.vx,vy=p[4]-b.vy,x=p[1]-b.x-vx*dt,y=p[2]-b.y-vy*dt,A=vx*vx+vy*vy,B=x*vx+y*vy,C=x*x+y*y-b.r*b.r;let t;if(C<=0)t=0;else{const D=B*B-A*C;if(!A||B>=0||D<0)continue;t=C/(-B+Math.sqrt(D));if(t<0||t>dt)continue}if(t<best){best=t;chosen=b}}if(chosen){if(!hits.has(chosen))hits.set(chosen,[]);hits.get(chosen).push(i)}}return hits}
 removeIndices(hits){if(!hits.size)return;const removed=new Set([...hits.values()].flat());this.p=this.p.filter((_,i)=>!removed.has(i));this.cache=null}
