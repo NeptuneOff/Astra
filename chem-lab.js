@@ -4,7 +4,7 @@
 // Transport and kinetics are illustrative, not calibrated experiments.
 (function(){
 const T0=298.15,TM=273.15,TB=373.15,LF=6010,LV=40650;
-const atoms=Object.freeze({H:1.008,C:12.011,N:14.007,O:15.999,Na:22.989769,Mg:24.305,Si:28.085,S:32.06,Cl:35.45,Ca:40.078,Fe:55.845,Ni:58.6934,Al:26.981538,Cu:63.546,Zn:65.38,Sn:118.71,Pb:207.2,Ag:107.8682,Au:196.96657,Ti:47.867,W:183.84,He:4.002602,Ar:39.948,Ne:20.1797});
+const atoms=Object.freeze({H:1.008,C:12.011,N:14.007,O:15.999,Na:22.989769,Mg:24.305,Si:28.085,S:32.06,Cl:35.45,Ca:40.078,Fe:55.845,Ni:58.6934,Al:26.981538,Cu:63.546,Zn:65.38,Sn:118.71,Pb:207.2,Ag:107.8682,Au:196.96657,Ti:47.867,W:183.84,He:4.002602,Ar:39.948,Ne:20.1797,B:10.81,Cr:51.9961,Mn:54.938044,Co:58.933194,Mo:95.95,Pd:106.42,Pt:195.084,Kr:83.798,Xe:131.293});
 const entries=[
  ["Fe","Fer",{Fe:1},0,25.1,"solid","#d39b68"],["Ni","Nickel",{Ni:1},0,26.1,"solid","#b0b9c9"],["S","Soufre",{S:1},0,22.7,"solid","#e1cc64"],
  ["C","Carbone",{C:1},0,8.5,"solid","#68738b"],["O2","Oxygène",{O:2},0,29.4,"gas","#a6cfff"],["N2","Azote",{N:2},0,29.1,"gas","#7f90ca"],
@@ -22,7 +22,11 @@ const entries=[
  ["ZnO","Oxyde de zinc",{Zn:1,O:1},-350500,40.3,"solid","#e6e5dc"],["Fe3O4","Magnétite",{Fe:3,O:4},-1118400,150.8,"solid","#414c57"],
  ["MgSiO3","Enstatite",{Mg:1,Si:1,O:3},-1545800,82,"solid","#9aa990"],["Mg2SiO4","Forstérite",{Mg:2,Si:1,O:4},-2172000,119,"solid","#9eb477"],
  // Neutral bookkeeping equivalent for solvated Na+ and Cl-, not a molecule.
- ["NaCl(aq)","Sel dissous",{Na:1,Cl:1},-407300,50.5,"solute","#9bd7da"]];
+ ["NaCl(aq)","Sel dissous",{Na:1,Cl:1},-407300,50.5,"solute","#9bd7da"],
+ // Reference-state additions. Fixed phase, approximate constant Cp.
+ ["B","Bore",{B:1},0,11.1,"solid","#736f73"],["Cr","Chrome",{Cr:1},0,23.35,"solid","#a8bdc9"],["Mn","Manganèse",{Mn:1},0,26.3,"solid","#8f91a1"],
+ ["Co","Cobalt",{Co:1},0,24.8,"solid","#8294ba"],["Mo","Molybdène",{Mo:1},0,24.1,"solid","#a4a9b5"],["Pd","Palladium",{Pd:1},0,25.98,"solid","#c6c3bc"],
+ ["Pt","Platine",{Pt:1},0,25.86,"solid","#c8c9d4"],["Kr","Krypton",{Kr:1},0,20.8,"gas","#91c2d0"],["Xe","Xénon",{Xe:1},0,20.8,"gas","#9c9bdf"]];
 // Fusion temperatures (K) and latent heats (J/mol), rounded values.
 // IUPAC DSC reference tables for Al/Cu/Ni/Sn/Pb/Zn/Ag/Au; other
 // values approximate literature reference values. No metal boiling,
@@ -51,7 +55,7 @@ const reactions=Object.freeze([
  rule("forsterite","Formation de forstérite",{MgSiO3:1,MgO:1},{Mg2SiO4:1},.025,T=>T>900)]);
 // Nominal condensed densities, kg/m³; approximate room-temperature values.
 // Cell volume is a numerical packing capacity, not a pressure equation.
-const density=Object.freeze({Fe:7874,Ni:8908,S:2070,C:2260,H2O:1000,FeS:4610,NiS:5500,Fe2O3:5250,SiO2:2650,CaCO3:2710,CaO:3340,NaCl:2160,MgO:3580,Al:2700,Cu:8960,Zn:7140,Sn:7310,Pb:11340,Mg:1740,Si:2330,Ag:10490,Au:19300,Ti:4500,W:19300,Al2O3:3950,CuO:6310,ZnO:5610,Fe3O4:5170,MgSiO3:3200,Mg2SiO4:3270});
+const density=Object.freeze({Fe:7874,Ni:8908,S:2070,C:2260,H2O:1000,FeS:4610,NiS:5500,Fe2O3:5250,SiO2:2650,CaCO3:2710,CaO:3340,NaCl:2160,MgO:3580,Al:2700,Cu:8960,Zn:7140,Sn:7310,Pb:11340,Mg:1740,Si:2330,Ag:10490,Au:19300,Ti:4500,W:19300,Al2O3:3950,CuO:6310,ZnO:5610,Fe3O4:5170,MgSiO3:3200,Mg2SiO4:3270,B:2340,Cr:7190,Mn:7210,Co:8900,Mo:10280,Pd:12020,Pt:21450});
 const CELL_VOLUME=2e-6,CELL_HEIGHT=.01,G=9.81;
 const bulkVolume=species.map(q=>q.phase==="solid"?q.molarMass/density[q.id]/.6:0);
 function cell(){return {n:new Float64Array(N),H:0,wall:false}}
