@@ -761,3 +761,15 @@ for(const scene of ["fluidimpact","fluidmoon","fluidtide"]){
  check("Partitioned tree preserves finite dynamics and momentum "+scene,f.p.every(q=>q.every(Number.isFinite))&&Math.hypot(after.x-before.x,after.y-before.y)<1e-18);
 }
 }
+
+{
+// Flat arena topology and geometry: every child stays within its parent.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidmoon","fluidtide"]){
+ const f=S.scene(scene,1024),root=f.geometry(.45).root,{data,ranges,children,degree,used}=root;
+ check("Flat spatial nodes use Float64 and integer topology "+scene,data instanceof Float64Array&&ranges instanceof Uint32Array&&children instanceof Int32Array&&degree instanceof Uint8Array);
+ let valid=true;for(let i=0;i<used;i++){if(degree[i]>4||ranges[i*2]>=ranges[i*2+1])valid=false;let begin=ranges[i*2];for(let j=0;j<degree[i];j++){const c=children[i*4+j];if(c<=i||c>=used||ranges[c*2]!==begin||ranges[c*2+1]>ranges[i*2+1])valid=false;begin=ranges[c*2+1]}if(degree[i]&&begin!==ranges[i*2+1])valid=false}
+ check("Flat spatial topology partitions parent ranges "+scene,valid);
+ const a=f.forces([],0),b=f.forces([], .45),c=f.forces([],0);check("Flat gravity exact theta replay "+scene,a.ax.every((v,i)=>Object.is(v,c.ax[i])&&Object.is(a.ay[i],c.ay[i]))&&b.ax.every(Number.isFinite));
+}
+}
