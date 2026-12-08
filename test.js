@@ -824,3 +824,18 @@ check("Particle interpolation rejects population changes",!m.push(c,new Float64A
 m.push(a,b,150,true);m.clear();check("Pause snaps visual particles to physical state",m.sample(151,b).alpha===1);
 check("Particle interpolation never modifies physical snapshots",a[1]===0&&b[1]===10&&c[1]===20);
 }
+
+{
+// Reactions are scheduled on simulated-time boundaries, not Worker batches.
+const F=require("./fluid.js"),S=require("./sph-world.js"),P=require("./physics.js");
+function run(budget,n){const w=new S.World().reset("fluidsulfide",n,{seed:7,variation:.35}),times=[];w.fluid.setHydroMode("js");const react=w.react.bind(w);w.react=()=>{const before=w.chemistry.last,r=react();if(w.chemistry.last!==before)times.push(w.chemistry.last*P.DAY);return r};let iterations=0;while(w.t*P.DAY<120-1e-6&&iterations++<1000){const r=w.advance(120-w.t*P.DAY,budget);if(!r.steps)throw Error("stalled chemistry clock")}return {w,times}}
+for(const n of [128,256,512]){
+ const a=run(1,n),b=run(8,n),c=run(32,n);
+ for(const q of [a,b,c])check("Chemistry exact nominal reaction boundaries "+n,q.times.length===4&&q.times.every((t,i)=>Math.abs(t-30*(i+1))<1e-8));
+ check("Chemistry event count independent of batch budget "+n,a.w.chemistry.events>0&&a.w.chemistry.events===b.w.chemistry.events&&a.w.chemistry.events===c.w.chemistry.events);
+ const eq=(x,y)=>x.length===y.length&&x.every((p,i)=>p.every((v,j)=>Math.abs(v-y[i][j])<=1e-10*Math.max(1e-30,Math.abs(v),Math.abs(y[i][j]))));
+ check("Chemistry states independent of batch within roundoff "+n,eq(a.w.fluid.p,b.w.fluid.p)&&eq(a.w.fluid.p,c.w.fluid.p));
+}
+const w=new S.World().reset("fluidimpact",128);check("Disabled chemistry does not cap requested timestep",w.reactionHorizon(1)===1);
+w.setChemistry(true);check("Enabled chemistry caps timestep at 30 physical seconds",Math.abs(w.reactionHorizon(1)*P.DAY-30)<1e-10);
+}
