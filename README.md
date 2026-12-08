@@ -307,3 +307,9 @@ Append `?experimentalCapacity=1` to the game URL to expose the 131,072-particle 
 ### Experimental quadrupole gravity (CPU)
 
 [Open quadrupole mode](https://neptuneoff.github.io/Astra/?v=0461&experimentalGravity=quadrupole). Uses the same symmetric quadrupole force/potential model as the Node prototype, with strict Float64 WebAssembly and same-model JavaScript fallback. GPU physics is disabled in this mode. Experimental saves carry the gravity-model identifier and use isolated storage; switching model requires a fresh scene. Normal monopole mode and legacy saves remain unchanged. This mode is experimental, not a proof of lunar formation or long-term convergence.
+
+### Reproducing physical validation and hardware tests
+
+The strict original orbital regression is retained as `validate-orbits.cjs` (the legacy 512-particle energy gate is known to fail; do not lower it). `validate-final-orbit.cjs` tests the compiled quadrupole model independently. The final physical validation workflow compares multiple detached orbits and canonical impacts at common simulated times. Completion alone is not evidence of lunar formation or resolution convergence.
+
+To measure a real GPU, install Node.js and run `npm install --no-save playwright`, then `npx playwright install chromium` and `node test-expanded-gpu.cjs --adapter=hardware --channel=chrome --count=131072 --scene=fluidmoon` (omit `--channel=chrome` to use Playwright Chromium). Repeat with `fluidimpact` and 65536. The script refuses software adapters and checks one-step physics; real GPU timings are still required. GPU above 65536 remains disabled in gameplay. Keep the CPU reference and use the explicit experimental modes for comparisons.

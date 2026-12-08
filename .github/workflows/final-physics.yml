@@ -1,0 +1,72 @@
+name: Final physical convergence and long-horizon validation
+on:
+  pull_request:
+    paths:
+      - 'validate-final-orbit.cjs'
+      - 'campaign-lunar.cjs'
+      - '.github/workflows/final-physics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  orbit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - count: 512
+            seed: 4821
+            orbits: 2
+          - count: 512
+            seed: 7
+            orbits: 1
+          - count: 1024
+            seed: 4821
+            orbits: 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build strict quadrupole kernel
+        shell: bash
+        run: |
+          if ! command -v clang || ! command -v wasm-ld; then sudo apt-get update && sudo apt-get install -y clang lld; fi
+          clang --target=wasm32 -O3 -ffp-contract=off -fno-fast-math -fno-math-errno -ffreestanding -nostdlib -Wl,--no-entry -Wl,-z,stack-size=131072 -Wl,--export=quadrupole_flat -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-quadrupole.wasm tools/sph-quadrupole.c
+      - name: Strict long-horizon orbit gate
+        shell: bash
+        run: node validate-final-orbit.cjs --count=${{ matrix.count }} --seed=${{ matrix.seed }} --orbits=${{ matrix.orbits }} --max-wall-seconds=720 | tee astra-final-orbit.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-final-orbit-${{ matrix.count }}-${{ matrix.seed }}-${{ matrix.orbits }}
+          path: astra-final-orbit.jsonl
+  impact:
+    strategy:
+      fail-fast: false
+      matrix:
+        count: [256, 512, 1024]
+        model: [monopole, quadrupole]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build strict quadrupole kernel
+        if: matrix.model == 'quadrupole'
+        shell: bash
+        run: |
+          if ! command -v clang || ! command -v wasm-ld; then sudo apt-get update && sudo apt-get install -y clang lld; fi
+          clang --target=wasm32 -O3 -ffp-contract=off -fno-fast-math -fno-math-errno -ffreestanding -nostdlib -Wl,--no-entry -Wl,-z,stack-size=131072 -Wl,--export=quadrupole_flat -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-quadrupole.wasm tools/sph-quadrupole.c
+      - name: Canonical impact at identical physical time
+        shell: bash
+        run: node campaign-lunar.cjs --case=canonical --model=${{ matrix.model }} --sizes=${{ matrix.count }} --seeds=0 --hours=1 --variation=0 --checkpoint-min=5 --max-wall-seconds=720 --require-complete=1 --out=results/final-impact
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-final-impact-${{ matrix.model }}-${{ matrix.count }}
+          path: results/final-impact.*
