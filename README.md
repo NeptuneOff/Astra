@@ -323,3 +323,7 @@ Option de gravité locale (9,81 m/s²), tassement des poudres et écoulement de 
 ### Laboratoire alpha 0.3 — gaz
 
 Flux de gaz activable, pression idéale P=nRT/V accessible et mélange diffusif par concentration, transport spécifique de la vapeur, expérience de deux compartiments reliés par une ouverture, carte logarithmique et lecture en Pa. Volume de cellule 2 mL, minimum numérique de 2 % de porosité ; pas d'équation d'état dense, de travail pdV explicite, de vitesse du gaz ou de propagation acoustique. Le ledger conserve l'enthalpie de référence et le potentiel du modèle, non une énergie totale de Navier–Stokes. Mode précédent conservé.
+
+### Laboratoire alpha 0.4 — catalogue et enthalpie multi-matériaux
+
+36 espèces, neuf réactions équilibrées, 13 fusions métalliques plus les transitions de l'eau. Inversion de l'enthalpie par morceaux, paliers de chaleur latente et fractions solide/liquide propres à chaque espèce, écoulement de la fraction fondue, recherche et filtres de matériaux. Références arrondies : [IUPAC DSC](https://doi.org/10.1351/pac200678071455), [OpenStax thermochimie](https://openstax.org/books/chemistry/pages/g-standard-thermodynamic-properties-for-selected-substances). Certaines propriétés minérales et métalliques sont des approximations de littérature ; aucune cinétique calibrée, aucun diagramme d'alliage, pas de vaporisation des métaux ni de dépendance de la fusion à la pression. Densité liquide métallique approximée par la densité solide, capacité thermique constante.

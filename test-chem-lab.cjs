@@ -61,3 +61,30 @@ assert(l.at(3,1).n[C.index.H2O]>0);
 const l=new C.Lab(2,2).setPressureFlow(true);l.add(0,0,"H2O",.01,250);l.add(0,0,"N2",.00001,250);const ice=l.at(0,0).n[C.index.H2O];l.step();closed(l);near(l.at(0,0).n[C.index.H2O],ice);
 }
 console.log("Ideal-gas pressure, bulk transport, species mixing, vapor transport and wall tests passed");
+
+{
+// Test every implemented pure metal fusion plateau and reverse cooling.
+for(const q of C.species.filter(q=>q.fusion)){
+ const l=new C.Lab(2,2),[T,L]=q.fusion;l.add(0,0,q.id,.01,T-20);l.heat(0,0,.01*(q.cp*20+L/2));
+ let s=C.state(l.at(0,0));near(s.T,T);near(C.fractions(q,s).liquid,.5,1e-8);
+ l.heat(0,0,.01*(L/2+q.cp*20));s=C.state(l.at(0,0));near(s.T,T+20);near(C.fractions(q,s).liquid,1);
+ l.heat(0,0,-.01*(L+q.cp*40));s=C.state(l.at(0,0));near(s.T,T-20);near(C.fractions(q,s).solid,1);closed(l);
+}
+}
+{
+const l=new C.Lab(2,2),a=C.species[C.index.Sn],b=C.species[C.index.Al],T=a.fusion[0],cp=a.cp+b.cp;
+l.add(0,0,"Sn",1,300).add(0,0,"Al",1,300);l.heat(0,0,cp*(T-300)+a.fusion[1]*.25);
+let s=C.state(l.at(0,0));near(s.T,T);near(C.fractions(a,s).liquid,.25);near(C.fractions(b,s).solid,1);
+l.heat(0,0,a.fusion[1]*.75+cp*(b.fusion[0]-T)+b.fusion[1]*.6);
+s=C.state(l.at(0,0));near(s.T,b.fusion[0]);near(C.fractions(a,s).liquid,1);near(C.fractions(b,s).liquid,.6);closed(l);
+}
+{
+const l=new C.Lab(6,6).setGravity(true).setPressureFlow(true);for(let x=0;x<6;x++)l.wall(x,5);
+l.add(2,0,"Al",.03,1100).add(2,0,"Cu",.03,1100);
+for(let i=0;i<80;i++)l.step();closed(l);
+assert(l.at(2,0).n[C.index.Al]<.015);assert(l.inventory().moles[C.index.Al]>.029999);assert(l.cells.slice(30).every(c=>c.n.every(n=>n===0)));
+}
+{
+const l=new C.Lab(3,3);l.add(1,1,"MgO",1,1500).add(1,1,"SiO2",1,1500);for(let i=0;i<200;i++)l.step();closed(l);assert(l.inventory().moles[C.index.MgSiO3]>0);
+}
+console.log(JSON.stringify({species:C.species.length,reactions:C.reactions.length,metalFusion:C.species.filter(q=>q.fusion).length,multiMaterialPlateaus:true,liquidMetalTransport:true,mineralChemistry:true}));

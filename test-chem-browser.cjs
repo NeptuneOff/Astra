@@ -4,7 +4,8 @@ const root=__dirname,server=http.createServer(async(req,res)=>{try{const u=new U
 (async()=>{await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;try{
  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});const url="http://127.0.0.1:"+server.address().port;
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];page.on("pageerror",e=>errors.push(e.message));
- await page.goto(url+"/chem-lab.html");assert.equal(await page.locator("#palette button").count(),16);
+ await page.goto(url+"/chem-lab.html");assert.equal(await page.locator("#palette button").count(),36);
+ await page.locator("#search").fill("cuivre");assert.equal(await page.locator("#palette button:visible").count(),2);await page.locator("#search").clear();await page.locator("#category").selectOption("fusion");assert.equal(await page.locator("#palette button:visible").count(),14);await page.locator("#category").selectOption("all");
  assert.match(await page.locator("#metrics").textContent(),/0.00 s/);
  await page.locator("#step").click();assert.match(await page.locator("#metrics").textContent(),/0.05 s/);
  assert(!/Formation de FeS0.000e\+0 mol/.test(await page.locator("#reactions").textContent()));
@@ -16,6 +17,7 @@ const root=__dirname,server=http.createServer(async(req,res)=>{try{const u=new U
  await page.locator("#preset").selectOption("water");await page.locator("#load").click();await page.locator("#run").click();await page.waitForFunction(()=>!document.querySelector("#metrics").textContent.includes("0.00 s"));await page.locator("#run").click();
  await page.locator("#preset").selectOption("settling");await page.locator("#load").click();assert.equal(await page.locator("#gravity").isChecked(),true);await page.locator("#step").click();assert.match(await page.locator("#metrics").textContent(),/Potentiel gravitationnel/);await page.locator("#gravity").uncheck();await page.locator('[data-tool="wall"]').click();await canvas.click({position:{x:box.width*.1,y:box.height*.1}});assert.match(await page.locator("#inspect").textContent(),/Paroi isolante/);
  await page.locator("#preset").selectOption("gas");await page.locator("#load").click();assert.equal(await page.locator("#pressureFlow").isChecked(),true);assert.equal(await page.locator("#view").inputValue(),"pressure");await page.locator("#step").click();await page.locator("#pressureFlow").uncheck();
+ await page.locator("#preset").selectOption("metals");await page.locator("#load").click();assert.equal(await page.locator("#gravity").isChecked(),true);assert.equal(await page.locator("#view").inputValue(),"phase");await page.locator("#step").click();
  assert.deepEqual(errors,[]);await page.screenshot({path:"astra-chemistry-desktop.png"});
- const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await mobile.goto(url+"/chem-lab.html");assert.equal(await mobile.locator("#palette button").count(),16);assert(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await mobile.screenshot({path:"astra-chemistry-mobile.png"});console.log("Chemistry browser controls, desktop/mobile and phase transition passed");
+ const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await mobile.goto(url+"/chem-lab.html");assert.equal(await mobile.locator("#palette button").count(),36);assert(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await mobile.screenshot({path:"astra-chemistry-mobile.png"});console.log("Chemistry browser controls, desktop/mobile and phase transition passed");
  }finally{await browser?.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});
