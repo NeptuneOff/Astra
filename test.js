@@ -713,3 +713,10 @@ for(const n of [512,128,256]){
  check("Public force result is not scratch "+n,old.ax.every((v,i)=>Object.is(v,copy[i])));
 }
 }
+
+{
+// The visual acceleration must preserve the complete mesh, not merely the shape.
+const Grid=require("./gravity-grid.js");let seed=7;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+const p=new Float64Array(1024*10);for(let i=0;i<1024;i++){p[i*10]=3e-6/1024;p[i*10+1]=(rand()-.5)*.004;p[i*10+2]=(rand()-.5)*.004;p[i*10+6]=1e-6+rand()*1e-5}
+for(const angle of [0,.5,1.3])for(const scale of [2e5,1e6,5e6])for(const eco of [false,true]){const cam={x:.0001,y:-.0002,s:scale,angle},a=Grid.mesh(p,cam,800,600,2,eco,0,false),b=Grid.mesh(p,cam,800,600,2,eco);check("Indexed visual warp exact "+angle+"/"+scale+"/"+eco,a.lines.length===b.lines.length&&a.lines.every((l,j)=>l.length===b.lines[j].length&&l.every((v,i)=>Object.is(v,b.lines[j][i]))))}
+}
