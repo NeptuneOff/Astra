@@ -20,14 +20,16 @@ const entries=[
  ["He","Hélium",{He:1},0,20.8,"gas","#f0b5b4"],["Ar","Argon",{Ar:1},0,20.8,"gas","#a98bde"],["Ne","Néon",{Ne:1},0,20.8,"gas","#e3a58a"],
  ["Al2O3","Alumine",{Al:2,O:3},-1675700,79,"solid","#e5e0d2"],["CuO","Oxyde de cuivre",{Cu:1,O:1},-155200,42.6,"solid","#5c5350"],
  ["ZnO","Oxyde de zinc",{Zn:1,O:1},-350500,40.3,"solid","#e6e5dc"],["Fe3O4","Magnétite",{Fe:3,O:4},-1118400,150.8,"solid","#414c57"],
- ["MgSiO3","Enstatite",{Mg:1,Si:1,O:3},-1545800,82,"solid","#9aa990"],["Mg2SiO4","Forstérite",{Mg:2,Si:1,O:4},-2172000,119,"solid","#9eb477"]];
+ ["MgSiO3","Enstatite",{Mg:1,Si:1,O:3},-1545800,82,"solid","#9aa990"],["Mg2SiO4","Forstérite",{Mg:2,Si:1,O:4},-2172000,119,"solid","#9eb477"],
+ // Neutral bookkeeping equivalent for solvated Na+ and Cl-, not a molecule.
+ ["NaCl(aq)","Sel dissous",{Na:1,Cl:1},-407300,50.5,"solute","#9bd7da"]];
 // Fusion temperatures (K) and latent heats (J/mol), rounded values.
 // IUPAC DSC reference tables for Al/Cu/Ni/Sn/Pb/Zn/Ag/Au; other
 // values approximate literature reference values. No metal boiling,
 // alloy phase diagrams, pressure shift or solid-solid transitions yet.
 const fusion=Object.freeze({Fe:[1811,13810],Ni:[1728,17042],Al:[933.473,10789],Cu:[1357.77,12928],Zn:[692.677,7068],Sn:[505.078,7168],Pb:[600.612,4782],Mg:[923,8480],Si:[1687,50210],Ag:[1234.93,11284],Au:[1337.33,12720],Ti:[1941,14150],W:[3695,35000]});
 const species=Object.freeze(entries.map(([id,name,formula,hf,cp,phase,color],i)=>Object.freeze({id,name,formula:Object.freeze(formula),hf,cp,phase,color,i,fusion:fusion[id]?Object.freeze(fusion[id]):null,molarMass:Object.entries(formula).reduce((s,[e,n])=>s+atoms[e]*n,0)/1000,base:hf-cp*T0-(phase==="water"?LF:0)})));
-const index=Object.freeze(Object.fromEntries(species.map(q=>[q.id,q.i]))),N=species.length,WATER=index.H2O;
+const index=Object.freeze(Object.fromEntries(species.map(q=>[q.id,q.i]))),N=species.length,WATER=index.H2O,SALT=index.NaCl,SOLUTE=index["NaCl(aq)"];
 const transitions=[{i:WATER,T:TM,L:LF},{i:WATER,T:TB,L:LV},...species.filter(q=>q.fusion).map(q=>({i:q.i,T:q.fusion[0],L:q.fusion[1]}))].sort((a,b)=>a.T-b.T);
 function idx(id){if(!Object.hasOwn(index,id))throw Error("Espèce inconnue : "+id);return index[id]}
 function rule(id,name,reactants,products,rate,gate){
@@ -53,14 +55,17 @@ const density=Object.freeze({Fe:7874,Ni:8908,S:2070,C:2260,H2O:1000,FeS:4610,NiS
 const CELL_VOLUME=2e-6,CELL_HEIGHT=.01,G=9.81;
 const bulkVolume=species.map(q=>q.phase==="solid"?q.molarMass/density[q.id]/.6:0);
 function cell(){return {n:new Float64Array(N),H:0,wall:false}}
+// Constant 25 C solubility approximation: 0.36 kg NaCl/kg water.
+const SALT_RATIO=.36*species[WATER].molarMass/species[SALT].molarMass,SOLUTE_VOLUME=species[SALT].molarMass/2160;
 const liquidVolume=species.map(q=>q.phase==="water"?q.molarMass/1000:q.fusion?q.molarMass/density[q.id]:0);
 function fractions(q,s){
  if(q.phase==="gas")return {solid:0,liquid:0,gas:1};
+ if(q.phase==="solute")return {solid:0,liquid:1,gas:0};
  if(q.phase==="water")return {solid:s.ice,liquid:s.liquid,gas:s.vapor};
  if(!q.fusion)return {solid:1,liquid:0,gas:0};
  const t=q.fusion[0],l=s.plateau===t?s.progress:s.T>=t?1:0;return {solid:1-l,liquid:l,gas:0}
 }
-function volume(c,s=state(c)){if(c.wall)return CELL_VOLUME;let v=0;for(let i=0;i<N;i++)if(c.n[i]){const p=fractions(species[i],s);v+=c.n[i]*(bulkVolume[i]*p.solid+liquidVolume[i]*p.liquid)}return v+c.n[WATER]*species[WATER].molarMass*s.ice/917}
+function volume(c,s=state(c)){if(c.wall)return CELL_VOLUME;let v=0;for(let i=0;i<N;i++)if(c.n[i]){const p=fractions(species[i],s);v+=c.n[i]*(bulkVolume[i]*p.solid+liquidVolume[i]*p.liquid)}return v+c.n[WATER]*species[WATER].molarMass*s.ice/917+c.n[SOLUTE]*SOLUTE_VOLUME}
 const R=8.314462618;
 // Accessible gas volume with a numerical 2% minimum pore fraction.
 // This is an ideal-gas diagnostic, not a dense-matter EOS.
@@ -104,16 +109,20 @@ function transfer(a,b,i,n,s,dy=0,liquidOnly=false,vaporOnly=false){
  // Upward diffusion spends gravitational potential energy. Refuse an
  // uphill flux if the parcel cannot supply it above the energy floor.
  if(h-q.base+work<0)return 0;
- n=Math.min(n,a.n[i]);const H=n*h;a.n[i]-=n;b.n[i]+=n;a.H-=H;b.H+=H+n*work;return n
+ n=Math.min(n,a.n[i]);
+ // Solute follows liquid water only; vapor carries no dissolved salt.
+ const waterLiquid=i===WATER?a.n[WATER]*s.liquid:0,carried=waterLiquid>0?Math.min(a.n[SOLUTE],a.n[SOLUTE]*n*(1-vapor)/waterLiquid):0;
+ const H=n*h;a.n[i]-=n;b.n[i]+=n;a.H-=H;b.H+=H+n*work;
+ if(carried>0)transfer(a,b,SOLUTE,carried,s,dy);return n
 }
 class Lab{
- constructor(w=96,h=64){if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w*h>16384)throw Error("Grille invalide");this.w=w;this.h=h;this.cells=Array.from({length:w*h},cell);this.time=0;this.events=new Float64Array(reactions.length);this.externalH=0;this.externalAtoms=Object.fromEntries(Object.keys(atoms).map(e=>[e,0]));this.externalMass=0;this.externalPotential=0;this.gravity=false;this.pressureFlow=false;this.ticks=0}
+ constructor(w=96,h=64){if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w*h>16384)throw Error("Grille invalide");this.w=w;this.h=h;this.cells=Array.from({length:w*h},cell);this.time=0;this.events=new Float64Array(reactions.length);this.externalH=0;this.externalAtoms=Object.fromEntries(Object.keys(atoms).map(e=>[e,0]));this.externalMass=0;this.externalPotential=0;this.gravity=false;this.pressureFlow=false;this.ticks=0;this.dissolved=0;this.crystallized=0}
  at(x,y){if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=this.w||y>=this.h)throw Error("Cellule hors grille");return this.cells[y*this.w+x]}
  potential(){if(!this.gravity)return 0;let U=0;for(let i=0;i<this.cells.length;i++)U+=mass(this.cells[i])*G*CELL_HEIGHT*(this.h-1-Math.floor(i/this.w));return U}
  setGravity(enabled){const before=this.potential();this.gravity=!!enabled;this.externalPotential+=this.potential()-before;return this}
  setPressureFlow(enabled){this.pressureFlow=!!enabled;return this}
  wall(x,y,enabled=true){const c=this.at(x,y);if(enabled&&c.n.some(n=>n>0))return false;c.wall=!!enabled;return true}
- add(x,y,id,n,T=T0){const c=this.at(x,y),i=idx(id),q=species[i];if(!Number.isFinite(n)||n<0||n>100||!Number.isFinite(T)||T<0||T>10000)throw Error("Apport invalide");if(c.wall)throw Error("Cellule occupée par une paroi");const H=n*molarH(q,T,Number(T<(q.fusion?q.fusion[0]:TM)),Number(T>=TB));c.n[i]+=n;c.H+=H;this.externalH+=H;this.externalMass+=n*q.molarMass;if(this.gravity)this.externalPotential+=n*q.molarMass*G*CELL_HEIGHT*(this.h-1-y);for(const [e,k] of Object.entries(q.formula))this.externalAtoms[e]+=k*n;return this}
+ add(x,y,id,n,T=T0){const c=this.at(x,y),i=idx(id),q=species[i];if(!Number.isFinite(n)||n<0||n>100||!Number.isFinite(T)||T<0||T>10000)throw Error("Apport invalide");if(c.wall)throw Error("Cellule occupée par une paroi");if(q.phase==="solute")throw Error("Le soluté se forme par dissolution");const H=n*molarH(q,T,Number(T<(q.fusion?q.fusion[0]:TM)),Number(T>=TB));c.n[i]+=n;c.H+=H;this.externalH+=H;this.externalMass+=n*q.molarMass;if(this.gravity)this.externalPotential+=n*q.molarMass*G*CELL_HEIGHT*(this.h-1-y);for(const [e,k] of Object.entries(q.formula))this.externalAtoms[e]+=k*n;return this}
  heat(x,y,J){const c=this.at(x,y),{base,moles}=totals(c);if(!Number.isFinite(J)||Math.abs(J)>1e8)throw Error("Chauffage invalide");if(!moles)return 0;const actual=Math.max(J,base-c.H);c.H+=actual;this.externalH+=actual;return actual}
  erase(x,y){const c=this.at(x,y);if(this.gravity)this.externalPotential-=mass(c)*G*CELL_HEIGHT*(this.h-1-y);c.wall=false;for(let i=0;i<N;i++){const q=species[i],n=c.n[i];this.externalMass-=n*q.molarMass;for(const [e,k] of Object.entries(q.formula))this.externalAtoms[e]-=n*k}this.externalH-=c.H;c.n.fill(0);c.H=0}
  gasExchange(a,b,dt,dy){
@@ -175,10 +184,28 @@ class Lab{
  moveLiquid(a,b,f,limit,dy){
   const s=state(a);if(!s.moles)return;
   let v=0;for(let i=0;i<N;i++)if(liquidVolume[i]&&a.n[i])v+=liquidVolume[i]*a.n[i]*fractions(species[i],s).liquid;
+  if(a.n[WATER]*s.liquid>0)v+=a.n[SOLUTE]*SOLUTE_VOLUME;
   if(v<=1e-15)return;
   const k=Math.min(f,limit/v,Math.max(0,CELL_VOLUME-volume(b))/v);if(!(k>0))return;
   for(let i=0;i<N;i++)if(liquidVolume[i]&&a.n[i])transfer(a,b,i,a.n[i]*fractions(species[i],s).liquid*k,s,dy,true)
 
+ }
+ solution(c,dt){
+  if(!(c.n[SALT]>0||c.n[SOLUTE]>0))return;
+  const s=state(c),liquid=c.n[WATER]*s.liquid,capacity=liquid*SALT_RATIO,delta=capacity-c.n[SOLUTE];
+  // Fixed-solubility relaxation. H is unchanged: the formation enthalpy
+  // difference makes dissolution endothermic and precipitation exothermic.
+  if(delta>0&&c.n[SALT]>0){
+   const baseChange=species[SOLUTE].base-species[SALT].base;
+   const n=Math.min(c.n[SALT],delta)*(-Math.expm1(-2*dt));
+   const extent=Math.min(n,Math.max(0,c.H-totals(c).base)/baseChange*.999999);
+   if(extent>0){c.n[SALT]-=extent;c.n[SOLUTE]+=extent;this.dissolved+=extent}
+  }else if(delta<0){
+   // Without liquid solvent the solute precipitates immediately; no
+   // salt is destroyed when the water evaporates or freezes.
+   const extent=Math.min(c.n[SOLUTE],-delta)*(liquid>0?-Math.expm1(-4*dt):1);
+   c.n[SOLUTE]-=extent;c.n[SALT]+=extent;this.crystallized+=extent
+  }
  }
  react(c,dt){
   if(!c.n.some(n=>n>0))return;
@@ -191,9 +218,9 @@ class Lab{
    this.events[ri]+=extent;state(c);
   }
  }
- step(dt=.05){if(!Number.isFinite(dt)||dt<=0||dt>.1)throw Error("Pas local : 0 < dt ≤ 0,1 s");for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++){const i=y*this.w+x,a=this.cells[i];if(x+1<this.w)this.exchange(a,this.cells[i+1],dt);if(y+1<this.h)this.exchange(a,this.cells[i+this.w],dt,1)}if(this.gravity)this.settle(dt);for(const c of this.cells)this.react(c,dt);this.time+=dt;this.ticks++;return this}
+ step(dt=.05){if(!Number.isFinite(dt)||dt<=0||dt>.1)throw Error("Pas local : 0 < dt ≤ 0,1 s");for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++){const i=y*this.w+x,a=this.cells[i];if(x+1<this.w)this.exchange(a,this.cells[i+1],dt);if(y+1<this.h)this.exchange(a,this.cells[i+this.w],dt,1)}if(this.gravity)this.settle(dt);for(const c of this.cells){this.react(c,dt);this.solution(c,dt)}this.time+=dt;this.ticks++;return this}
  inventory(){let H=0,mass=0;const elements=Object.fromEntries(Object.keys(atoms).map(e=>[e,0])),moles=new Float64Array(N);for(const c of this.cells){H+=c.H;for(let i=0;i<N;i++)moles[i]+=c.n[i]}for(let i=0;i<N;i++){const q=species[i],n=moles[i];mass+=n*q.molarMass;for(const [e,k] of Object.entries(q.formula))elements[e]+=k*n}const potential=this.potential();return {H,potential,totalEnergy:H+potential,mass,elements,moles:Array.from(moles),energyResidual:H+potential-this.externalH-this.externalPotential,massResidual:mass-this.externalMass,atomResidual:Math.max(...Object.keys(elements).map(e=>Math.abs(elements[e]-this.externalAtoms[e])))}}
 }
-const api={Lab,species,index,atoms,reactions,state,fractions,volume,mass,gasState,R,CELL_VOLUME,CELL_HEIGHT,G,T0,TM,TB,LF,LV};
+const api={Lab,species,index,atoms,reactions,state,fractions,volume,mass,gasState,SALT_RATIO,R,CELL_VOLUME,CELL_HEIGHT,G,T0,TM,TB,LF,LV};
 if(typeof module!=="undefined")module.exports=api;if(typeof window!=="undefined")window.AstraChemistry=api;
 })();
