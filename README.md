@@ -319,3 +319,7 @@ In Settings, enable **Résidence GPU expérimentale** explicitly. It is off by d
 ### Laboratoire alpha 0.2 — transport local
 
 Option de gravité locale (9,81 m/s²), tassement des poudres et écoulement de l'eau en cellules, capacité volumique indicative de 2 mL et parois isolantes. Les flux échangent l'enthalpie et le potentiel gravitationnel ; les apports et changements de champ sont comptabilisés. Les lois de mouvement sont cellulaires et dissipatives, sans résolution de la quantité de mouvement ou pression, et les densités/volumes sont approximatifs. Le preset sable/eau montre la sédimentation. Le mode statique précédent est conservé.
+
+### Laboratoire alpha 0.3 — gaz
+
+Flux de gaz activable, pression idéale P=nRT/V accessible et mélange diffusif par concentration, transport spécifique de la vapeur, expérience de deux compartiments reliés par une ouverture, carte logarithmique et lecture en Pa. Volume de cellule 2 mL, minimum numérique de 2 % de porosité ; pas d'équation d'état dense, de travail pdV explicite, de vitesse du gaz ou de propagation acoustique. Le ledger conserve l'enthalpie de référence et le potentiel du modèle, non une énergie totale de Navier–Stokes. Mode précédent conservé.
