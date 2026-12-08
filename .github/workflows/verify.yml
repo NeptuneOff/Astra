@@ -19,6 +19,9 @@ jobs:
       - name: Fixed-duration CPU baseline benchmark
         shell: bash
         run: node bench-sph.cjs --baseline=d2d272e8d89a2c2184dc4ceb62533e72d76889f8 --sizes=512,2048 --seconds=30 --runs=3 | tee astra-benchmark.jsonl
+      - name: Isolate WebAssembly gravity performance
+        shell: bash
+        run: node bench-sph.cjs --baseline=HEAD --sizes=512,2048 --seconds=30 --runs=3 --hydro=js --gravity=wasm --baseline-hydro=js --baseline-gravity=js | tee astra-gravity-benchmark.jsonl
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node browser-test.cjs
@@ -29,4 +32,5 @@ jobs:
           path: |
             astra-*.png
             astra-benchmark.jsonl
+            astra-gravity-benchmark.jsonl
           if-no-files-found: ignore

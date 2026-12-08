@@ -839,3 +839,23 @@ for(const n of [128,256,512]){
 const w=new S.World().reset("fluidimpact",128);check("Disabled chemistry does not cap requested timestep",w.reactionHorizon(1)===1);
 w.setChemistry(true);check("Enabled chemistry caps timestep at 30 physical seconds",Math.abs(w.reactionHorizon(1)*P.DAY-30)<1e-10);
 }
+
+{
+// Compiled dual-tree gravity must reproduce the exact reference traversal,
+// including node accumulators, softened near forces and far approximations.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidsulfide","fluidmoon","fluidtide"])for(const n of [128,257,1024]){
+ const state=S.scene(scene,n,{seed:7,variation:.35}).snapshot(),a=new F.Fluid().setHydroMode("js").setGravityMode("js"),b=new F.Fluid().setHydroMode("js").setGravityMode("wasm");
+ a.restore(state);b.restore(state);
+ for(let j=0;j<3;j++){
+  for(const theta of [0,.45]){const x=a.geometry(theta),y=b.geometry(theta),u=x.grav.get(theta),v=y.grav.get(theta);
+   check("WASM gravity exact forces, energy and node data "+scene+"/"+n+"/"+j+"/"+theta,JSON.stringify(u.stats)===JSON.stringify(v.stats)&&u.ax.every((q,i)=>Object.is(q,v.ax[i])&&Object.is(u.ay[i],v.ay[i]))&&x.root.data.subarray(0,x.root.used*12).every((q,i)=>Object.is(q,y.root.data[i]))&&b.gravityBackend==="wasm");
+  }
+  check("WASM gravity exact integration "+scene+"/"+n+"/"+j,a.step(1e-4)===b.step(1e-4)&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()));
+ }
+}
+const a=new F.Fluid().setHydroMode("js").setGravityMode("js"),b=new F.Fluid().setHydroMode("js").setGravityMode("wasm");
+for(const n of [512,128,1024,257]){const state=S.scene("fluidimpact",n).snapshot();a.restore(state);b.restore(state);
+ check("WASM gravity refresh after population resize "+n,a.step(1e-4)===b.step(1e-4)&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot())&&b.gravityBackend==="wasm");
+}
+}
