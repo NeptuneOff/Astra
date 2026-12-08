@@ -315,3 +315,7 @@ In Settings, enable **Résidence GPU expérimentale** explicitly. It is off by d
 ## Laboratoire chimique local (alpha 0.1)
 
 `chem-lab.html` : grille indépendante de 96 × 64 cellules, 16 espèces, cinq réactions équilibrées, mélanges molaires, conduction, diffusion et transitions eau/glace/vapeur à pression de référence. Bilans de matière élémentaire et d'énergie incluant apports et retraits. Valeurs thermochimiques arrondies : [OpenStax Chemistry 2e, annexe G](https://openstax.org/books/chemistry-2e/pages/g-standard-thermodynamic-properties-for-selected-substances), données FeS/NiS de référence du moteur SPH. Capacités thermiques constantes et cinétiques illustratives, pas de prédiction expérimentale. Le laboratoire ne modifie pas le solveur SPH ou ses sauvegardes. Prochains lots : transport mécanique local, phases supplémentaires, catalogue extensible et couplage conservatif avec le SPH.
+
+### Laboratoire alpha 0.2 — transport local
+
+Option de gravité locale (9,81 m/s²), tassement des poudres et écoulement de l'eau en cellules, capacité volumique indicative de 2 mL et parois isolantes. Les flux échangent l'enthalpie et le potentiel gravitationnel ; les apports et changements de champ sont comptabilisés. Les lois de mouvement sont cellulaires et dissipatives, sans résolution de la quantité de mouvement ou pression, et les densités/volumes sont approximatifs. Le preset sable/eau montre la sédimentation. Le mode statique précédent est conservé.
