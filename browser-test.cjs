@@ -24,7 +24,7 @@ const expandedPage=await browser.newPage({viewport:{width:1200,height:800}});try
 }finally{await expandedPage.close()}
 const quadPage=await browser.newPage({viewport:{width:1200,height:800}});try{
  await quadPage.goto("http://127.0.0.1:8174/?experimentalGravity=quadrupole");await quadPage.waitForFunction(()=>document.querySelector("#bootStatus").hidden);
- assert.match(await quadPage.locator("#engine").textContent(),/QUAD/);assert.equal(await quadPage.locator("#physicsBackend").isDisabled(),true);
+ assert.match(await quadPage.locator("#engine").textContent(),/QUAD/);assert.equal(await quadPage.locator("#physicsBackend").isDisabled(),true);assert.equal(await quadPage.locator("#gpuResidency").isDisabled(),true);
  const q=await quadPage.evaluate(async()=>{
   const F=window.AstraFluid,W=window.AstraSPHWorld,L=window.AstraSPHSession(W,F,()=>0),n=257,worker=new Worker("sph-worker.js?v=0461&experimentalGravity=quadrupole");
   let id=0;function call(type,params){return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error("quadrupole Worker timeout")),60000);worker.onmessage=e=>{if(e.data.id!==id)return;clearTimeout(timeout);e.data.ok===false?reject(Error(e.data.error)):resolve(e.data)};worker.onerror=e=>{clearTimeout(timeout);reject(Error(e.message))};worker.postMessage({id:++id,type,backend:"gpu",...params})})}
@@ -92,6 +92,26 @@ const gpuResult=await gpuPage.evaluate(async()=>{if(!navigator.gpu)return {skip:
 console.log("WebGPU SPH validation:",JSON.stringify(gpuResult));
 if(!gpuResult.skip){assert.ok(gpuResult.pos<1e-5&&gpuResult.vel<2e-4&&gpuResult.heat<2e-4&&gpuResult.steps===1,JSON.stringify(gpuResult));
 await left("scenes",gpuPage);await gpuPage.locator("#resolution").selectOption("256");await gpuPage.locator("#reset").click();await gpuPage.waitForFunction(()=>document.querySelector("#dockCount").textContent.startsWith("256"));await gpuPage.locator("#settingsOpen").click();await gpuPage.locator("#physicsBackend").selectOption("gpu");await gpuPage.locator("#settingsClose").click();await gpuPage.locator("#stepCam").click();await gpuPage.waitForFunction(()=>document.querySelector("#engine").textContent.includes("GPU SPH"),{},{timeout:20000});console.log("WebGPU SPH Worker selected and executed");
+assert.equal(await gpuPage.locator("#gpuResidency").isChecked(),false);
+await gpuPage.locator("#settingsOpen").click();await gpuPage.locator("#gpuResidency").check();await gpuPage.locator("#settingsClose").click();
+// Capture worker responses without changing the engine. A fresh standalone
+// worker uses the same production session and explicit request flag.
+const residencyWorker=await gpuPage.evaluate(async()=>{
+ const worker=new Worker("sph-worker.js?v=0462"),n=256;let id=0;
+ function call(type,params={}){return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error("resident Worker timeout")),60000);worker.onmessage=e=>{if(e.data.id!==id)return;clearTimeout(timeout);e.data.ok===false?reject(Error(e.data.error)):resolve(e.data)};worker.onerror=e=>{clearTimeout(timeout);reject(Error(e.message))};worker.postMessage({id:++id,type,backend:"gpu",gpuResidency:"experimental",...params})})}
+ try{
+  await call("scene",{scene:"fluidmoon",count:n,options:{seed:7,variation:.35}});
+  const samples=[];for(let i=0;i<5;i++){const r=await call("advance",{seconds:.01,budget:1});samples.push({backend:r.backend,reused:r.gpuResident,geometry:r.gpuGeometryReused,bytes:r.gpuUploadBytes})}
+  const off=await call("advance",{seconds:.01,budget:1,gpuResidency:"off"});
+  await call("chemistry",{enabled:true});const chemistry=await call("advance",{seconds:.01,budget:1});
+  await call("scene",{scene:"fluidimpact",count:n});const reset=await call("advance",{seconds:.01,budget:1});
+  return {samples,off:{backend:off.backend,reused:off.gpuResident,bytes:off.gpuUploadBytes},chemistry:{backend:chemistry.backend,reused:chemistry.gpuResident,bytes:chemistry.gpuUploadBytes},reset:{backend:reset.backend,reused:reset.gpuResident,bytes:reset.gpuUploadBytes}};
+ }finally{worker.terminate()}
+});
+console.log("WebGPU resident production Worker:",JSON.stringify(residencyWorker));
+assert.ok(residencyWorker.samples.every(r=>r.backend==="gpu")&&residencyWorker.samples.some(r=>r.reused&&r.geometry&&r.bytes===0)&&residencyWorker.samples[0].bytes===256*40);
+for(const q of [residencyWorker.off,residencyWorker.chemistry,residencyWorker.reset])assert.deepEqual(q,{backend:"gpu",reused:false,bytes:256*40});
+await gpuPage.locator("#settingsOpen").click();await gpuPage.locator("#gpuResidency").uncheck();await gpuPage.locator("#settingsClose").click();
 const multi=await gpuPage.evaluate(async()=>{const G=window.AstraSPHGPU,F=window.AstraFluid,f=new F.Fluid(),R=4e-5,m=3e-6;f.add({m,r:R,x:-.5*R,y:0,vx:.002,vy:0},96,.32,null,true);f.add({m:m*.3,r:R*.55,x:.9*R,y:0,vx:-.008,vy:0},64,.25,null,true);const p=f.snapshot().p,g=await G.create();try{const r=await g.advance(p,.0004,3),s=G.pack(p);let elapsed=0;for(let i=0;i<r.steps;i++){const dt=f.limit([],.0004-elapsed);f.kick([],dt/2);f.drift(dt);f.kick([],dt/2);elapsed+=dt}let pos=0,vel=0,heat=0;for(let i=0;i<p.length;i++){const a=f.p[i],b=r.p[i];pos=Math.max(pos,Math.hypot(a[1]-b[1],a[2]-b[2])/s.L);vel=Math.max(vel,Math.hypot(a[3]-b[3],a[4]-b[4])/s.V);heat=Math.max(heat,Math.abs(a[5]-b[5])/(s.V*s.V))}return {pos,vel,heat,steps:r.steps,elapsed,days:r.days,heated:r.p.some(p=>p[5]>0)}}finally{g.dispose()}});
 const coarseTest=await gpuPage.evaluate(async()=>{const G=window.AstraSPHGPU,W=window.AstraSPHWorld,f=W.scene("fluidimpact",512,{seed:7,variation:.35}),p=f.snapshot().p,g=await G.create();try{const direct=await g.advance(p,1e-6,1,"direct"),cells=await g.advance(p,1e-6,1,"cells");let err=0,norm=0,px=0,py=0,L=0,ls=0,ms=0;for(let i=0;i<p.length;i++){const a=p[i],b=direct.p[i],c=cells.p[i],dx=b[3]-a[3],dy=b[4]-a[4];err+=(b[3]-c[3])**2+(b[4]-c[4])**2;norm+=dx*dx+dy*dy;px+=a[0]*(c[3]-a[3]);py+=a[0]*(c[4]-a[4]);const l=a[0]*(c[1]*c[4]-c[2]*c[3]-a[1]*a[4]+a[2]*a[3]);L+=l;ls+=a[0]*(Math.abs(c[1]*c[4])+Math.abs(c[2]*c[3])+Math.abs(a[1]*a[4])+Math.abs(a[2]*a[3]));ms+=a[0]*(Math.hypot(a[3],a[4])+Math.hypot(c[3],c[4]))}return {rms:Math.sqrt(err/norm),momentum:Math.hypot(px,py)/ms,angular:Math.abs(L)/ls,mode:cells.gravity}}finally{g.dispose()}});
 // Compare identical GPU equations with serial and hierarchical minimum reductions.
