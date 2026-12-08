@@ -910,6 +910,10 @@ for(const n of [128,257,1024,65536]){const groups=Math.ceil(n/64),start=2*n+4097
 }
 
 {
+const G=require("./sph-gpu.js");check("Resident geometry refresh stages remain present",G.SHADER.includes("fn refreshPressure(")&&G.SHADER.includes("fn shear(")&&G.SHADER.includes("fn density("));
+}
+
+{
 // Compare contiguous Float64 tree construction to the original row path.
 const F=require("./fluid.js"),S=require("./sph-world.js");
 for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(const n of [128,257,1024]){
