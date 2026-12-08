@@ -39,3 +39,6 @@ Run node test.js and browser-test.cjs, compare baseline on identical seeds, fixe
 
 - Batch 6 merged via PR #16 32c5b73dc8b5890736b77cd4673832e166b50649; CI passed run 48017412119.
 - Batch 7: stable quadrant partition into one Uint32 particle-index arena and one build scratch arena; leaves are views into the same allocation. Preserves original within-node order, tree topology, pair traversal and all Float64 calculations. V8 comparison across impact, sulfide, moon and tide, 128/257/1024 particles, four steps with theta 0/.45: exact gravity statistics, acceleration, density, pair IDs, state, time and clusters. Dense 800-particle overflow case exact. Added structural tests; full CI and actual timing pending. Nodes themselves remain objects; flatten node metadata and traversal next.
+
+- Batch 7 merged via PR #17, 1d12e9ab7e75e783df9b5445d939a2dad42934cf; CI passed run 48017800056.
+- Batch 8: flat typed node arena, Float64 metadata and force accumulators, integer topology, integer-index traversal, stable ordering. Compatibility view lazy; full particle SoA still pending. Twelve exact V8 comparisons, 3 steps with both theta values across impact/sulfide/moon/tide at 128/257/1024; exact dense overflow. Added topology and replay tests. CI and timing pending.

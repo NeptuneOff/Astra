@@ -66,43 +66,55 @@ function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q
 
 // Symmetric dual-tree traversal: accepted node pairs exchange equal/opposite
 // forces at their mass centres. Near field and hydrodynamic neighbours stay exact.
+// Flat node arena. All bounds, centres and accumulators retain Float64.
 function tree(p){
  if(!p.length)return null;
- // Stable partition into contiguous index ranges. Keep the original particle
- // order inside every node so mass sums and dual-tree traversal are unchanged.
- const ids=new Uint32Array(p.length),scratch=new Uint32Array(p.length);
+ const ids=new Uint32Array(p.length),scratch=new Uint32Array(p.length),counts=new Uint32Array(4),cursor=new Uint32Array(4);
  for(let i=0;i<ids.length;i++)ids[i]=i;
- const counts=new Uint32Array(4),cursor=new Uint32Array(4);
+ let cap=Math.max(16,Math.ceil(p.length/4)),used=0;
+ let data=new Float64Array(cap*12),ranges=new Uint32Array(cap*2),children=new Int32Array(cap*4),degree=new Uint8Array(cap);
+ function grow(){cap*=2;const d=new Float64Array(cap*12),r=new Uint32Array(cap*2),c=new Int32Array(cap*4),g=new Uint8Array(cap);d.set(data);r.set(ranges);c.set(children);g.set(degree);data=d;ranges=r;children=c;degree=g}
  function build(start,end,depth=0){
-  let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
-  for(let k=start;k<end;k++){const q=p[ids[k]];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}
-  const a={m,x:x/m,y:y/m,h:hs/m,hm,l,r,b,t,size:Math.max(r-l,t-b),ax:0,ay:0,ids:null,kids:null};
-  if(end-start<=8||depth>=40||a.size===0){a.ids=ids.subarray(start,end);return a}
+  if(used===cap)grow();const a=used++,k=a*12;let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+  for(let j=start;j<end;j++){const q=p[ids[j]];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}
+  const size=Math.max(r-l,t-b);data[k]=m;data[k+1]=x/m;data[k+2]=y/m;data[k+3]=hs/m;data[k+4]=hm;data[k+5]=l;data[k+6]=r;data[k+7]=b;data[k+8]=t;data[k+9]=size;ranges[a*2]=start;ranges[a*2+1]=end;
+  if(end-start<=8||depth>=40||size===0)return a;
   const mx=(l+r)/2,my=(b+t)/2;counts.fill(0);
-  for(let k=start;k<end;k++){const q=p[ids[k]];counts[(q[1]>mx?1:0)+(q[2]>my?2:0)]++}
+  for(let j=start;j<end;j++){const q=p[ids[j]];counts[(q[1]>mx?1:0)+(q[2]>my?2:0)]++}
   let off=start;for(let j=0;j<4;j++){cursor[j]=off;off+=counts[j]}
-  for(let k=start;k<end;k++){const i=ids[k],q=p[i],j=(q[1]>mx?1:0)+(q[2]>my?2:0);scratch[cursor[j]++]=i}
+  for(let j=start;j<end;j++){const i=ids[j],q=p[i],c=(q[1]>mx?1:0)+(q[2]>my?2:0);scratch[cursor[c]++]=i}
   ids.set(scratch.subarray(start,end),start);
-  // Capture bounds before recursion reuses the four-element scratch arrays.
-  const e0=cursor[0],e1=cursor[1],e2=cursor[2];a.kids=[];
-  if(start<e0)a.kids.push(build(start,e0,depth+1));
-  if(e0<e1)a.kids.push(build(e0,e1,depth+1));
-  if(e1<e2)a.kids.push(build(e1,e2,depth+1));
-  if(e2<end)a.kids.push(build(e2,end,depth+1));
-  return a
+  const e0=cursor[0],e1=cursor[1],e2=cursor[2];
+  function child(s,e){if(s<e){const c=build(s,e,depth+1);children[a*4+degree[a]++]=c}}
+  child(start,e0);child(e0,e1);child(e1,e2);child(e2,end);return a
  }
- return build(0,p.length)
+ build(0,p.length);
+ // Lazy compatibility view for diagnostics; hot traversals use integer nodes.
+ function view(a){return {get ids(){return degree[a]?null:ids.subarray(ranges[a*2],ranges[a*2+1])},get kids(){if(!degree[a])return null;return Array.from({length:degree[a]},(_,i)=>view(children[a*4+i]))}}}
+ return Object.assign(view(0),{arena:true,particleIds:ids,data,ranges,children,degree,used})
 }
-function pairs(root,p,fn,padding=1){if(!root)return 0;let count=0;function search(a,b){if(a===b){if(a.ids){for(let i=0;i<a.ids.length;i++)for(let j=i+1;j<a.ids.length;j++)visit(a.ids[i],a.ids[j]);}else for(let i=0;i<a.kids.length;i++)for(let j=i;j<a.kids.length;j++)search(a.kids[i],a.kids[j]);return}
- const dx=Math.max(0,a.l-b.r,b.l-a.r),dy=Math.max(0,a.b-b.t,b.b-a.t);if(dx*dx+dy*dy>=padding*padding*(a.hm+b.hm)**2)return;
- if(a.ids&&b.ids){for(const i of a.ids)for(const j of b.ids)visit(i,j)}else if(!a.ids&&(b.ids||a.size>=b.size))for(const k of a.kids)search(k,b);else for(const k of b.kids)search(a,k)}
- function visit(i,j){const a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])/2;if(r2<4*h*h*padding*padding){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}search(root,root);return count}
-function gravity(root,p,ax,ay,theta=.45,columns=null){let E=0,exact=0,approx=0;if(!root)return {E,exact,approx};const n=p.length,m=columns?.m||new Float64Array(n),x=columns?.x||new Float64Array(n),y=columns?.y||new Float64Array(n),hs=columns?.h||new Float64Array(n);if(!columns)for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];hs[i]=q[6]}function pair(i,j){const dx=x[j]-x[i],dy=y[j]-y[i],soft=.2*(hs[i]+hs[j]),d2=dx*dx+dy*dy+soft*soft,r=Math.sqrt(d2),mi=m[i],mj=m[j];E-=G*mi*mj/r;exact++;if(ax){const f=G/(d2*r);ax[i]+=f*mj*dx;ay[i]+=f*mj*dy;ax[j]-=f*mi*dx;ay[j]-=f*mi*dy}}
- function visit(a,b){if(a===b){if(a.ids){for(let i=0;i<a.ids.length;i++)for(let j=i+1;j<a.ids.length;j++)pair(a.ids[i],a.ids[j])}else for(let i=0;i<a.kids.length;i++)for(let j=i;j<a.kids.length;j++)visit(a.kids[i],a.kids[j]);return}
- const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy,size=a.size+b.size;
- if(theta>0&&d2>0&&size*size<theta*theta*d2&&d2>4*(a.hm+b.hm)**2){const soft=.2*(a.h+b.h),s2=d2+soft*soft,r=Math.sqrt(s2);E-=G*a.m*b.m/r;approx++;if(ax){const f=G/(s2*r);a.ax+=f*b.m*dx;a.ay+=f*b.m*dy;b.ax-=f*a.m*dx;b.ay-=f*a.m*dy}return}
- if(a.ids&&b.ids){for(const i of a.ids)for(const j of b.ids)pair(i,j)}else if(!a.ids&&(b.ids||a.size>=b.size))for(const k of a.kids)visit(k,b);else for(const k of b.kids)visit(a,k)}
- if(ax){function reset(a){a.ax=0;a.ay=0;if(a.kids)for(const k of a.kids)reset(k)}reset(root)}visit(root,root);if(ax){function spread(a,x,y){x+=a.ax;y+=a.ay;if(a.ids)for(const i of a.ids){ax[i]+=x;ay[i]+=y}else for(const k of a.kids)spread(k,x,y)}spread(root,0,0)}return {E,exact,approx}}
+function pairs(root,p,fn,padding=1){
+ if(!root)return 0;let count=0;const {particleIds:ids,data:d,ranges:r,children:c,degree:g}=root;
+ function search(a,b){const ak=a*12,bk=b*12,ac=a*4,bc=b*4,ar=a*2,br=b*2;
+  if(a===b){if(!g[a]){for(let i=r[ar];i<r[ar+1];i++)for(let j=i+1;j<r[ar+1];j++)visit(ids[i],ids[j])}else for(let i=0;i<g[a];i++)for(let j=i;j<g[a];j++)search(c[ac+i],c[ac+j]);return}
+  const dx=Math.max(0,d[ak+5]-d[bk+6],d[bk+5]-d[ak+6]),dy=Math.max(0,d[ak+7]-d[bk+8],d[bk+7]-d[ak+8]);if(dx*dx+dy*dy>=padding*padding*(d[ak+4]+d[bk+4])**2)return;
+  if(!g[a]&&!g[b]){for(let i=r[ar];i<r[ar+1];i++)for(let j=r[br];j<r[br+1];j++)visit(ids[i],ids[j])}else if(g[a]&&(!g[b]||d[ak+9]>=d[bk+9]))for(let k=0;k<g[a];k++)search(c[ac+k],b);else for(let k=0;k<g[b];k++)search(a,c[bc+k])
+ }
+ function visit(i,j){const a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])/2;if(r2<4*h*h*padding*padding){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}search(0,0);return count
+}
+function gravity(root,p,ax,ay,theta=.45,columns=null){
+ let E=0,exact=0,approx=0;if(!root)return {E,exact,approx};const n=p.length,m=columns?.m||new Float64Array(n),x=columns?.x||new Float64Array(n),y=columns?.y||new Float64Array(n),hs=columns?.h||new Float64Array(n);if(!columns)for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];hs[i]=q[6]}
+ const {particleIds:ids,data:d,ranges:r,children:c,degree:g,used}=root;
+ function pair(i,j){const dx=x[j]-x[i],dy=y[j]-y[i],soft=.2*(hs[i]+hs[j]),d2=dx*dx+dy*dy+soft*soft,rr=Math.sqrt(d2),mi=m[i],mj=m[j];E-=G*mi*mj/rr;exact++;if(ax){const f=G/(d2*rr);ax[i]+=f*mj*dx;ay[i]+=f*mj*dy;ax[j]-=f*mi*dx;ay[j]-=f*mi*dy}}
+ function visit(a,b){const ak=a*12,bk=b*12,ac=a*4,bc=b*4,ar=a*2,br=b*2;
+  if(a===b){if(!g[a]){for(let i=r[ar];i<r[ar+1];i++)for(let j=i+1;j<r[ar+1];j++)pair(ids[i],ids[j])}else for(let i=0;i<g[a];i++)for(let j=i;j<g[a];j++)visit(c[ac+i],c[ac+j]);return}
+  const dx=d[bk+1]-d[ak+1],dy=d[bk+2]-d[ak+2],d2=dx*dx+dy*dy,size=d[ak+9]+d[bk+9];
+  if(theta>0&&d2>0&&size*size<theta*theta*d2&&d2>4*(d[ak+4]+d[bk+4])**2){const soft=.2*(d[ak+3]+d[bk+3]),s2=d2+soft*soft,rr=Math.sqrt(s2);E-=G*d[ak]*d[bk]/rr;approx++;if(ax){const f=G/(s2*rr);d[ak+10]+=f*d[bk]*dx;d[ak+11]+=f*d[bk]*dy;d[bk+10]-=f*d[ak]*dx;d[bk+11]-=f*d[ak]*dy}return}
+  if(!g[a]&&!g[b]){for(let i=r[ar];i<r[ar+1];i++)for(let j=r[br];j<r[br+1];j++)pair(ids[i],ids[j])}else if(g[a]&&(!g[b]||d[ak+9]>=d[bk+9]))for(let k=0;k<g[a];k++)visit(c[ac+k],b);else for(let k=0;k<g[b];k++)visit(a,c[bc+k])
+ }
+ if(ax)for(let a=0;a<used;a++){d[a*12+10]=0;d[a*12+11]=0}visit(0,0);
+ if(ax){function spread(a,x,y){x+=d[a*12+10];y+=d[a*12+11];if(!g[a])for(let i=r[a*2];i<r[a*2+1];i++){ax[ids[i]]+=x;ay[ids[i]]+=y}else for(let k=0;k<g[a];k++)spread(c[a*4+k],x,y)}spread(0,0,0)}return {E,exact,approx}
+}
 
 function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.length/10>MAX)throw Error("Buffer SPH invalide");const p=[];for(let i=0;i<data.length;i+=10)p.push(Array.from(data.subarray(i,i+10)));return {p}}
 class Fluid{
