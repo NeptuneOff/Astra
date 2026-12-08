@@ -303,3 +303,7 @@ Suite étendue : 211 assertions numériques, tests Chromium de création personn
 ### Experimental expanded CPU capacity
 
 Append `?experimentalCapacity=1` to the game URL to expose the 131,072-particle option. The ordinary game remains capped at 65,536. Above 65,536 the session explicitly stays on CPU Float64 (compiled gravity/hydrodynamics available); GPU expanded-capacity validation and physical resolution convergence remain open. Experimental local saves use separate storage keys; exported version-3 saves above the normal capacity require the experimental mode to import. Expect high memory and initialization costs. This opt-in is not a real-time performance guarantee.
+
+### Experimental quadrupole gravity (CPU)
+
+[Open quadrupole mode](https://neptuneoff.github.io/Astra/?v=0461&experimentalGravity=quadrupole). Uses the same symmetric quadrupole force/potential model as the Node prototype, with strict Float64 WebAssembly and same-model JavaScript fallback. GPU physics is disabled in this mode. Experimental saves carry the gravity-model identifier and use isolated storage; switching model requires a fresh scene. Normal monopole mode and legacy saves remain unchanged. This mode is experimental, not a proof of lunar formation or long-term convergence.
