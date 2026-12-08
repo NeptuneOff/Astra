@@ -38,3 +38,26 @@ const l=new C.Lab(4,4).setGravity(true);l.add(1,3,"N2",1,300);for(let i=0;i<60;i
 closed(l);assert(l.inventory().potential>0);assert(l.inventory().H<29.1*(300-C.T0));
 }
 console.log("Condensed settling, insulating walls and gravitational potential energy ledger passed");
+
+{
+// Approximate pressure-driven gas transport; closed chemical/thermal ledger.
+const l=new C.Lab(8,4).setPressureFlow(true);
+l.add(1,1,"N2",.0001,300).add(1,1,"O2",.0001,300);
+const q=C.gasState(l.at(1,1));near(q.P,.0002*C.R*300/C.CELL_VOLUME);
+const before=l.inventory();for(let i=0;i<300;i++)l.step(.05);closed(l);
+assert(C.gasState(l.at(1,1)).P<q.P*.15);assert(C.gasState(l.at(7,3)).P>0);
+near(l.inventory().totalEnergy,before.totalEnergy,1e-10);
+const a=l.at(1,1);near(a.n[C.index.N2]/a.n[C.index.O2],1,1e-8);
+}
+{
+const l=new C.Lab(4,4).setGravity(true).setPressureFlow(true);
+for(let x=0;x<4;x++)l.wall(x,2);
+l.add(1,0,"H2O",.001,420).add(1,0,"N2",.001,300);
+for(let i=0;i<200;i++)l.step(.05);closed(l);
+assert(l.cells.slice(8).every(c=>c.n.every(n=>n===0)));
+assert(l.at(3,1).n[C.index.H2O]>0);
+}
+{
+const l=new C.Lab(2,2).setPressureFlow(true);l.add(0,0,"H2O",.01,250);l.add(0,0,"N2",.00001,250);const ice=l.at(0,0).n[C.index.H2O];l.step();closed(l);near(l.at(0,0).n[C.index.H2O],ice);
+}
+console.log("Ideal-gas pressure, bulk transport, species mixing, vapor transport and wall tests passed");
