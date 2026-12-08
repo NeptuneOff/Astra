@@ -311,3 +311,7 @@ Append `?experimentalCapacity=1` to the game URL to expose the 131,072-particle 
 ### Experimental GPU residency
 
 In Settings, enable **Résidence GPU expérimentale** explicitly. It is off by default and incompatible with quadrupole CPU physics and active chemistry. Compatible batches reuse particle and geometry buffers with bounded checkpoints; statistics show actual uploaded particle data and whether geometry was rebuilt. The CPU fallback, normal GPU mode, and existing capacity limits are unchanged. This option is not a hardware performance or long-duration stability guarantee.
+
+## Laboratoire chimique local (alpha 0.1)
+
+`chem-lab.html` : grille indépendante de 96 × 64 cellules, 16 espèces, cinq réactions équilibrées, mélanges molaires, conduction, diffusion et transitions eau/glace/vapeur à pression de référence. Bilans de matière élémentaire et d'énergie incluant apports et retraits. Valeurs thermochimiques arrondies : [OpenStax Chemistry 2e, annexe G](https://openstax.org/books/chemistry-2e/pages/g-standard-thermodynamic-properties-for-selected-substances), données FeS/NiS de référence du moteur SPH. Capacités thermiques constantes et cinétiques illustratives, pas de prédiction expérimentale. Le laboratoire ne modifie pas le solveur SPH ou ses sauvegardes. Prochains lots : transport mécanique local, phases supplémentaires, catalogue extensible et couplage conservatif avec le SPH.
