@@ -68,8 +68,30 @@ function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q
 // forces at their mass centres. Near field and hydrodynamic neighbours stay exact.
 function tree(p){
  if(!p.length)return null;
- function build(ids,depth=0){let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;for(const i of ids){const q=p[i];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}const a={m,x:x/m,y:y/m,h:hs/m,hm,l,r,b,t,size:Math.max(r-l,t-b),ax:0,ay:0,ids:null,kids:null};if(ids.length<=8||depth>=40||a.size===0){a.ids=ids;return a}const mx=(l+r)/2,my=(b+t)/2,groups=[[],[],[],[]];for(const i of ids){const q=p[i];groups[(q[1]>mx?1:0)+(q[2]>my?2:0)].push(i)}a.kids=groups.filter(g=>g.length).map(g=>build(g,depth+1));return a}
- return build(Array.from({length:p.length},(_,i)=>i))
+ // Stable partition into contiguous index ranges. Keep the original particle
+ // order inside every node so mass sums and dual-tree traversal are unchanged.
+ const ids=new Uint32Array(p.length),scratch=new Uint32Array(p.length);
+ for(let i=0;i<ids.length;i++)ids[i]=i;
+ const counts=new Uint32Array(4),cursor=new Uint32Array(4);
+ function build(start,end,depth=0){
+  let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+  for(let k=start;k<end;k++){const q=p[ids[k]];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}
+  const a={m,x:x/m,y:y/m,h:hs/m,hm,l,r,b,t,size:Math.max(r-l,t-b),ax:0,ay:0,ids:null,kids:null};
+  if(end-start<=8||depth>=40||a.size===0){a.ids=ids.subarray(start,end);return a}
+  const mx=(l+r)/2,my=(b+t)/2;counts.fill(0);
+  for(let k=start;k<end;k++){const q=p[ids[k]];counts[(q[1]>mx?1:0)+(q[2]>my?2:0)]++}
+  let off=start;for(let j=0;j<4;j++){cursor[j]=off;off+=counts[j]}
+  for(let k=start;k<end;k++){const i=ids[k],q=p[i],j=(q[1]>mx?1:0)+(q[2]>my?2:0);scratch[cursor[j]++]=i}
+  ids.set(scratch.subarray(start,end),start);
+  // Capture bounds before recursion reuses the four-element scratch arrays.
+  const e0=cursor[0],e1=cursor[1],e2=cursor[2];a.kids=[];
+  if(start<e0)a.kids.push(build(start,e0,depth+1));
+  if(e0<e1)a.kids.push(build(e0,e1,depth+1));
+  if(e1<e2)a.kids.push(build(e1,e2,depth+1));
+  if(e2<end)a.kids.push(build(e2,end,depth+1));
+  return a
+ }
+ return build(0,p.length)
 }
 function pairs(root,p,fn,padding=1){if(!root)return 0;let count=0;function search(a,b){if(a===b){if(a.ids){for(let i=0;i<a.ids.length;i++)for(let j=i+1;j<a.ids.length;j++)visit(a.ids[i],a.ids[j]);}else for(let i=0;i<a.kids.length;i++)for(let j=i;j<a.kids.length;j++)search(a.kids[i],a.kids[j]);return}
  const dx=Math.max(0,a.l-b.r,b.l-a.r),dy=Math.max(0,a.b-b.t,b.b-a.t);if(dx*dx+dy*dy>=padding*padding*(a.hm+b.hm)**2)return;
