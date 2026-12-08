@@ -859,3 +859,18 @@ for(const n of [512,128,1024,257]){const state=S.scene("fluidimpact",n).snapshot
  check("WASM gravity refresh after population resize "+n,a.step(1e-4)===b.step(1e-4)&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot())&&b.gravityBackend==="wasm");
 }
 }
+
+{
+// Individual support bounds tighten multiscale searches without changing
+// the pair set, visit order, or numerical kernel inputs.
+const F=require("./fluid.js");let seed=7;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+for(const n of [256,1024,4096])for(const offset of [0,1e8]){
+ const p=Array.from({length:n},(_,i)=>[1e-12,(rand()-.5)+offset,(rand()-.5)-offset,0,0,0,i%31===0?.1:.001,1,1e-5,1]),root=F.tree(p);
+ for(const padding of [1,1.2,2]){
+  const a=[],b=[],stats={},baseStats={};F.pairs(root,p,(...q)=>a.push(q),padding,{support:false,stats:baseStats});F.pairs(root,p,(...q)=>b.push(q),padding,{stats});
+  check("Multiscale support exact pairs/order "+n+"/"+offset+"/"+padding,JSON.stringify(a)===JSON.stringify(b));
+  check("Multiscale support never expands traversal "+n+"/"+offset+"/"+padding,stats.nodeVisits<=baseStats.nodeVisits&&(padding===2||stats.supportPrunes>0));
+  if(n===4096&&offset===0)console.log("Multiscale traversal metrics",JSON.stringify({n,padding,pairs:a.length,oldVisits:baseStats.nodeVisits,newVisits:stats.nodeVisits,pruned:stats.supportPrunes}));
+ }
+}
+}

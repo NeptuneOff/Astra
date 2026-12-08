@@ -100,11 +100,28 @@ function tree(p,pool=null){
  function view(a){return {get ids(){return degree[a]?null:ids.subarray(ranges[a*2],ranges[a*2+1])},get kids(){if(!degree[a])return null;return Array.from({length:degree[a]},(_,i)=>view(children[a*4+i]))}}}
  return Object.assign(view(0),{arena:true,particleIds:ids,data,ranges,children,degree,used})
 }
-function pairs(root,p,fn,padding=1){
- if(!root)return 0;let count=0;const {particleIds:ids,data:d,ranges:r,children:c,degree:g}=root;
- function search(a,b){const ak=a*12,bk=b*12,ac=a*4,bc=b*4,ar=a*2,br=b*2;
+// Exact multiscale broad phase: union each particle's own support box,
+// rather than assigning the largest smoothing length to every node member.
+// Outward rounding makes this a conservative extra prune only.
+function supportBounds(root,p,padding){
+ if(p.length<256||(padding!==1&&padding!==1.2))return null;
+ if(root.supportScale===undefined){let min=Infinity;for(const q of p)min=Math.min(min,q[6]);root.supportScale=root.data[4]/min}
+ if(root.supportScale<4)return null;
+ root.supportCache||=new Map();if(root.supportCache.has(padding))return root.supportCache.get(padding);
+ const {particleIds:ids,ranges:r,children:c,degree:g,used}=root,out=new Float64Array(used*4);
+ for(let a=used-1;a>=0;a--){let l=Infinity,rr=-Infinity,b=Infinity,t=-Infinity;
+  if(g[a])for(let j=0;j<g[a];j++){const k=c[a*4+j]*4;l=Math.min(l,out[k]);rr=Math.max(rr,out[k+1]);b=Math.min(b,out[k+2]);t=Math.max(t,out[k+3])}
+  else for(let j=r[a*2];j<r[a*2+1];j++){const q=p[ids[j]],x=q[1],y=q[2],h=q[6]*padding,eps=16*Number.EPSILON*Math.max(1,Math.abs(x),Math.abs(y),h);l=Math.min(l,x-h-eps);rr=Math.max(rr,x+h+eps);b=Math.min(b,y-h-eps);t=Math.max(t,y+h+eps)}
+  if(![l,rr,b,t].every(Number.isFinite)){root.supportCache.set(padding,null);return null}out.set([l,rr,b,t],a*4)
+ }
+ root.supportCache.set(padding,out);return out
+}
+function pairs(root,p,fn,padding=1,options=null){
+ if(!root)return 0;let count=0;const {particleIds:ids,data:d,ranges:r,children:c,degree:g}=root,support=options?.support===false?null:supportBounds(root,p,padding),stats=options?.stats;if(stats){stats.nodeVisits=0;stats.supportPrunes=0}
+ function search(a,b){if(stats)stats.nodeVisits++;const ak=a*12,bk=b*12,ac=a*4,bc=b*4,ar=a*2,br=b*2;
   if(a===b){if(!g[a]){for(let i=r[ar];i<r[ar+1];i++)for(let j=i+1;j<r[ar+1];j++)visit(ids[i],ids[j])}else for(let i=0;i<g[a];i++)for(let j=i;j<g[a];j++)search(c[ac+i],c[ac+j]);return}
   const dx=Math.max(0,d[ak+5]-d[bk+6],d[bk+5]-d[ak+6]),dy=Math.max(0,d[ak+7]-d[bk+8],d[bk+7]-d[ak+8]);if(dx*dx+dy*dy>=padding*padding*(d[ak+4]+d[bk+4])**2)return;
+  if(support&&(support[ac+1]<support[bc]||support[bc+1]<support[ac]||support[ac+3]<support[bc+2]||support[bc+3]<support[ac+2])){if(stats)stats.supportPrunes++;return}
   if(!g[a]&&!g[b]){for(let i=r[ar];i<r[ar+1];i++)for(let j=r[br];j<r[br+1];j++)visit(ids[i],ids[j])}else if(g[a]&&(!g[b]||d[ak+9]>=d[bk+9]))for(let k=0;k<g[a];k++)search(c[ac+k],b);else for(let k=0;k<g[b];k++)search(a,c[bc+k])
  }
  function visit(i,j){const a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])/2;if(r2<4*h*h*padding*padding){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}search(0,0);return count
