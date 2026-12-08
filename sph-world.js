@@ -92,6 +92,7 @@ class AggregateTracker{
   return groups.map(({members,...g},j)=>({...g,id:next[j].id,trail:next[j].trail}));
  }
 }
+const REACTION_INTERVAL=30/DAY,REACTION_EPS=1e-10;
 class World{
  constructor(){this.fluid=new F.Fluid();this.t=0;this.seed=0;this.variation=0;this.initial=0;this.lastMetrics=null;this.aggregateTracker=new AggregateTracker();this.chemistry=chemistryState();this.initialChemical=0}
  reset(name,n,options={}){const f=scene(name,n,options);Object.assign(this,settings(options));this.fluid=f;this.aggregateTracker.clear();this.t=0;this.chemistry=chemistryState({enabled:options.chemistry??name==='fluidsulfide'});this.initialChemical=0;this.initial=f.energy();this.lastMetrics=null;return this}
@@ -122,8 +123,13 @@ class World{
  }
  const q=f.refine([],[],256,priority);if(q.added){this.aggregateTracker.clear();q.energyJump=this.fluid.energy()-before;this.lastMetrics=null}return q}
  setChemistry(enabled){if(typeof enabled!=="boolean")throw Error("Réglage chimique invalide");this.chemistry.enabled=enabled;this.chemistry.last=this.t}
- react(){const q=this.chemistry;if(!q.enabled||(this.t-q.last)*DAY<30-1e-8)return null;q.last=this.t;const r=F.react(this.fluid,Math.min(64,Math.max(4,Math.ceil(this.fluid.p.length/128))));if(r.rejected)q.rejected++;if(r.events){q.events+=r.events;q.heat+=r.heat;for(let i=0;i<2;i++)q.products[i]+=r.products[i];this.lastMetrics=null}return r}
- advance(seconds,budget=8,clock=()=>0){if(!Number.isFinite(seconds)||seconds<=0||seconds>1e8)throw Error("Durée invalide");let left=seconds/DAY,steps=0,t0=clock();while(left>1e-12&&steps<budget){const dt=this.fluid.step(left);if(!Number.isFinite(dt)||dt<=1e-12)break;this.t+=dt;left-=dt;steps++;if(clock()-t0>=55)break}this.react();return {steps,advanced:seconds-left*DAY,limited:left*DAY>1e-5,ms:clock()-t0}}
+ // Do not advance past the next reaction boundary, regardless of UI batch size.
+ reactionHorizon(days){const q=this.chemistry;return q.enabled?Math.min(days,Math.max(0,q.last+REACTION_INTERVAL-this.t)):days}
+ react(){const q=this.chemistry,target=q.last+REACTION_INTERVAL;if(!q.enabled||this.t+REACTION_EPS<target)return null;
+  // Old saves may be overdue; process once at the actual current state.
+  // Normal runs use the nominal boundary (within Float32 time rounding).
+  q.last=Math.abs(this.t-target)<=REACTION_EPS?target:this.t;const r=F.react(this.fluid,Math.min(64,Math.max(4,Math.ceil(this.fluid.p.length/128))));if(r.rejected)q.rejected++;if(r.events){q.events+=r.events;q.heat+=r.heat;for(let i=0;i<2;i++)q.products[i]+=r.products[i];this.lastMetrics=null}return r}
+ advance(seconds,budget=8,clock=()=>0){if(!Number.isFinite(seconds)||seconds<=0||seconds>1e8)throw Error("Durée invalide");let left=seconds/DAY,steps=0,t0=clock();this.react();while(left>1e-12&&steps<budget){const dt=this.fluid.step(this.reactionHorizon(left));if(!Number.isFinite(dt)||dt<=1e-12)break;this.t+=dt;left-=dt;steps++;this.react();if(clock()-t0>=55)break}return {steps,advanced:seconds-left*DAY,limited:left*DAY>1e-5,ms:clock()-t0}}
  metrics(){const f=this.fluid,components=f.energyComponents(),energy=components.total,all=f.clusters(true,true),orbital=classify(f,all),groups=this.aggregateTracker.update(f.p,all.filter(q=>q.count>=4).slice(0,40),this.t);return {mass:f.mass(),energy,components,orbital,chemistry:{...this.chemistry,products:this.chemistry.products.slice()},drift:this.initial?(energy-this.initial-(this.chemistry.heat-this.initialChemical))/Math.abs(this.initial):0,groups,builds:f.neighbourBuilds,reuses:f.neighbourReuses,stats:f.stats||null}}
 }
 return {World,scene,validate,kinds,scenes,experiments,rng,settings,circular,classify,AggregateTracker}

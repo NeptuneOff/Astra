@@ -16,16 +16,16 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
  }
 
  async function verifyCoarse(){if(coarseVerified)return;const f=W.scene("fluidimpact",512,{seed:7,variation:.35}),p=f.snapshot().p,a=await deadline(gpu.advance(p,1e-6,1,"direct"),5000),b=await deadline(gpu.advance(p,1e-6,1,"cells"),5000);let err=0,norm=0;for(let i=0;i<p.length;i++){err+=(a.p[i][3]-b.p[i][3])**2+(a.p[i][4]-b.p[i][4])**2;norm+=(a.p[i][3]-p[i][3])**2+(a.p[i][4]-p[i][4])**2}if(!Number.isFinite(err/norm)||Math.sqrt(err/norm)>.04||!acceptable(p,b.p))throw Error("Autotest gravitation GPU par cellules hors tolérance");coarseVerified=true}
- async function gpuAdvance(d,budget){const p=world.fluid.p;if(p.length>=8192)await verifyCoarse();const start=clock(),r=await deadline(gpu.advance(p,d.seconds/86400,budget),5000);gpuMs=clock()-start;perStepMs=gpuMs/Math.max(1,r.steps);if(!acceptable(p,r.p))throw Error("Contrôle d'impulsion GPU hors tolérance");return r}
+ async function gpuAdvance(d,budget){const p=world.fluid.p;if(p.length>=8192)await verifyCoarse();const days=world.reactionHorizon(d.seconds/86400),start=clock(),r=await deadline(gpu.advance(p,days,budget),5000);if(world.chemistry.enabled&&r.days>days+1e-10)throw Error('GPU reaction boundary exceeded');gpuMs=clock()-start;perStepMs=gpuMs/Math.max(1,r.steps);if(!acceptable(p,r.p))throw Error("Contrôle d'impulsion GPU hors tolérance");return r}
  function commit(r,d){world.fluid.p=r.p;world.fluid.cache=null;world.fluid.verlet=null;world.t+=r.days;world.react();choice="gpu";gravityMode=r.gravity||"direct";detail=gpu.name+" · SPH Float32 · "+(gravityMode==="cells"?"gravité par cellules":"gravité directe");return stats(base.result(d,{steps:r.steps,advanced:r.days*86400,limited:r.days*86400<d.seconds-1e-5,ms:gpuMs},null,800))}
  return async function handle(d){
   const pref=["auto","cpu","gpu"].includes(d.backend)?d.backend:"auto";if(pref!==requested){requested=pref;testedN=0;comparison=null}
   if(d.type!=="advance"){testedN=0;comparison=null;choice="cpu";detail=unavailable?unavailable+" · CPU Float64":"CPU Float64 · GPU au lancement";return stats(base(d))}
-  const n=world.fluid.p.length;if(!Number.isFinite(d.seconds)||d.seconds<=0||d.seconds>1e8)throw Error("Durée invalide");if(pref==="cpu"||!n){choice="cpu";detail="CPU Float64";return stats(base(d))}
+  if(!Number.isFinite(d.seconds)||d.seconds<=0||d.seconds>1e8)throw Error("Durée invalide");world.react();const n=world.fluid.p.length;if(pref==="cpu"||!n){choice="cpu";detail="CPU Float64";return stats(base(d))}
   await initialize();if(!gpu){choice="cpu";detail=unavailable+" · CPU Float64";return stats(base(d))}if(pref==="auto"&&gpu.software){choice="cpu";detail="Adaptateur logiciel · CPU Float64";return stats(base(d))}
   try{
    if(pref==="auto"&&(testedN!==n)){// Compare single full physical steps from the identical checkpoint.
-    const start=clock(),trial=await gpuAdvance(d,1),trialMs=Math.max(.1,clock()-start),copy=new F.Fluid();copy.restore(world.fluid.snapshot());const cpuStart=clock(),dt=copy.step(d.seconds/86400);cpuMs=Math.max(.1,clock()-cpuStart);
+    const start=clock(),trial=await gpuAdvance(d,1),trialMs=Math.max(.1,clock()-start),copy=new F.Fluid();copy.restore(world.fluid.snapshot());const cpuStart=clock(),dt=copy.step(world.reactionHorizon(d.seconds/86400));cpuMs=Math.max(.1,clock()-cpuStart);
     testedN=n;comparison={gpuMs:trialMs,cpuMs,ratio:(trial.days/trialMs)/(dt/cpuMs)};choice=comparison.ratio>1.12?"gpu":"cpu";
     if(choice==="gpu")return commit(trial,d);
     world.fluid=copy;world.t+=dt;world.react();detail="CPU Float64 · plus rapide sur cette scène";return stats(base.result(d,{steps:1,advanced:dt*86400,limited:dt*86400<d.seconds-1e-5,ms:cpuMs}))
