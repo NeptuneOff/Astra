@@ -134,5 +134,5 @@ class World{
 }
 return {World,scene,validate,kinds,scenes,experiments,rng,settings,circular,classify,AggregateTracker}
 }
-if(typeof module!=="undefined"){const P=require("./physics.js"),F=require("./fluid.js"),E=require("./encounter.js");module.exports=createSPHWorld(P,F,E);module.exports.createExperimentalWorld=()=>{const fluid=F.createExperimentalFluid(),encounter=E.createExperimentalEncounter();return {fluid,world:createSPHWorld(P,fluid,encounter)}}}
+if(typeof module!=="undefined"){const P=require("./physics.js"),F=require("./fluid.js"),E=require("./encounter.js");module.exports=createSPHWorld(P,F,E);module.exports.createExperimentalWorld=()=>{const fluid=F.createExperimentalFluid(),encounter=E.createExperimentalEncounter();return {fluid,world:createSPHWorld(P,fluid,encounter)}};module.exports.createExperimentalQuadrupoleWorld=(options={})=>{const fluid=F.createExperimentalQuadrupoleFluid(options),encounter=fluid.MAX>65536?E.createExperimentalEncounter():E;return {fluid,world:createSPHWorld(P,fluid,encounter)}}}
 if(typeof window!=="undefined")window.AstraSPHWorld=createSPHWorld(window.AstraPhysics,window.AstraFluid,window.AstraEncounter);

@@ -1,5 +1,5 @@
 "use strict";
-function createFluid(P,K,MAX=65536){
+function createFluid(P,K,MAX=65536,Q=null){
 if(MAX!==65536&&MAX!==131072)throw Error('Unsupported experimental SPH capacity');
 const {G,AU,DAY}=P,PI=Math.PI;
 // Effective planar Mie-Gruneisen-like thermal closure, not calibrated phase EOS.
@@ -129,6 +129,9 @@ function pairs(root,p,fn,padding=1,options=null){
  const visit=cols?(i,j)=>{const dx=X[i]-X[j],dy=Y[i]-Y[j],r2=dx*dx+dy*dy,h=(H[i]+H[j])/2;if(r2<4*h*h*padding*padding){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}:(i,j)=>{const a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])/2;if(r2<4*h*h*padding*padding){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}};search(0,0);return count
 }
 function gravity(root,p,ax,ay,theta=.45,columns=null){
+ // The experimental factory consistently uses the same multipole model for
+ // all force and potential evaluations, including independent local trees.
+ if(Q&&theta>0)return Q.quadrupole(root,p,G,theta,ax,ay);
  let E=0,exact=0,approx=0;if(!root)return {E,exact,approx};const n=p.length,m=columns?.m||new Float64Array(n),x=columns?.x||new Float64Array(n),y=columns?.y||new Float64Array(n),hs=columns?.h||new Float64Array(n);if(!columns)for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];hs[i]=q[6]}
  const {particleIds:ids,data:d,ranges:r,children:c,degree:g,used}=root;
  function pair(i,j){const dx=x[j]-x[i],dy=y[j]-y[i],soft=.2*(hs[i]+hs[j]),d2=dx*dx+dy*dy+soft*soft,rr=Math.sqrt(d2),mi=m[i],mj=m[j];E-=G*mi*mj/rr;exact++;if(ax){const f=G/(d2*rr);ax[i]+=f*mj*dx;ay[i]+=f*mj*dy;ax[j]-=f*mi*dx;ay[j]-=f*mi*dy}}
@@ -148,6 +151,15 @@ constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;
 setHydroMode(mode){if(!['auto','js','wasm','scalar'].includes(mode))throw Error('Invalid hydro backend');this.hydroMode=mode;this.hydroTrials.clear();this.shearTrials.clear();if(mode==='js')this.hydroKernel=null;return this}
 setGravityMode(mode){if(!['auto','js','wasm'].includes(mode))throw Error('Invalid gravity backend');this.gravityMode=mode;this.gravityTrials.clear();if(mode==='js')this.gravityKernel=null;return this}
 evaluateGravity(c,theta,ax,ay){
+ if(Q&&theta>0){
+  this.gravityBackend='quadrupole-js';
+  if(c.root&&this.gravityMode!=='js'&&Q.createQuadrupole&&!this.gravityUnavailable){
+   try{this.gravityKernel||=Q.createQuadrupole();const result=this.gravityKernel.run(c.root,c.columns,ax,ay,G,theta);this.gravityBackend='quadrupole-wasm';return result}
+   catch(e){this.gravityUnavailable=true;this.gravityKernel=null}
+  }
+  // Fallback changes implementation only, never the physical model.
+  return gravity(c.root,this.p,ax,ay,theta,c.columns)
+ }
  const js=()=>gravity(c.root,this.p,ax,ay,theta,c.columns);this.gravityBackend='js';
  const n=this.p.length,forced=this.gravityMode==='wasm';
  // The shipped gravity binary now uses uint64 interaction counters.
@@ -307,7 +319,7 @@ drift(dt){this.cache=null;for(const p of this.p){p[1]+=p[3]*dt;p[2]+=p[4]*dt}}
 energy(bodies=[]){return this.energyComponents(bodies).total}
 energyComponents(bodies=[]){if(!this.p.length)return {total:0,gravity:0,kinetic:0,thermal:0,compression:0};const theta=this.p.length<=256?0:.45,c=this.geometry(theta),rho=c.rho;let E=c.grav.get(theta).stats.E,gravity=E,kinetic=0,thermal=0,compression=0;for(let i=0;i<this.p.length;i++){const a=this.p[i],q=Math.max(1,rho[i]/a[7]),cold=a[8]*(Math.log(q)+1/q-1),k=.5*(a[3]**2+a[4]**2);kinetic+=a[0]*k;thermal+=a[0]*a[5];compression+=a[0]*cold;E+=a[0]*(k+a[5]+cold);for(const b of bodies){const v=G*a[0]*b.m/Math.hypot(a[1]-b.x,a[2]-b.y,Math.max(b.r,a[6]*.4));E-=v;gravity-=v}}return {total:E,gravity,kinetic,thermal,compression}}
 }
-return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials,chemistryRules,chemistryTemperature,chemistryInventory,react}
+return {Fluid,validate,unpack,MAX,gravityModel:Q?'quadrupole-experimental':'monopole',W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials,chemistryRules,chemistryTemperature,chemistryInventory,react}
 }
-if(typeof module!=="undefined"){const P=require("./physics.js"),K=require("./sph-kernels.js");module.exports=createFluid(P,K);module.exports.createExperimentalFluid=()=>createFluid(P,K,131072)}
+if(typeof module!=="undefined"){const P=require("./physics.js"),K=require("./sph-kernels.js");module.exports=createFluid(P,K);module.exports.createExperimentalFluid=()=>createFluid(P,K,131072);module.exports.createExperimentalQuadrupoleFluid=({capacity=65536,compiled=false,binaryPath}={})=>{const Q=require('./sph-quadrupole.cjs');return createFluid(P,K,capacity,{quadrupole:Q.quadrupole,createQuadrupole:compiled?()=>require('./sph-quadrupole-wasm.cjs').createQuadrupole(binaryPath):null})}}
 if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics,window.AstraSPHKernels);
