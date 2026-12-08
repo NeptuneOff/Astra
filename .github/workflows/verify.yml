@@ -10,10 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: node test.js
+      - name: Fixed-duration CPU baseline benchmark
+        shell: bash
+        run: node bench-sph.cjs --baseline=d2d272e8d89a2c2184dc4ceb62533e72d76889f8 --sizes=512,2048 --seconds=30 --runs=3 | tee astra-benchmark.jsonl
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node browser-test.cjs
@@ -21,5 +26,7 @@ jobs:
         if: always()
         with:
           name: astra-browser-screenshots
-          path: astra-*.png
+          path: |
+            astra-*.png
+            astra-benchmark.jsonl
           if-no-files-found: ignore

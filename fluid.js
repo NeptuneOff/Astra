@@ -1,5 +1,5 @@
 "use strict";
-function createFluid(P){
+function createFluid(P,K){
 const {G,AU,DAY}=P,MAX=65536,PI=Math.PI;
 // Effective planar Mie-Gruneisen-like thermal closure, not calibrated phase EOS.
 // Rock retains the historical coefficient. Iron/ice use bounded material-specific response.
@@ -125,7 +125,8 @@ function gravity(root,p,ax,ay,theta=.45,columns=null){
 
 function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.length/10>MAX)throw Error("Buffer SPH invalide");const p=[];for(let i=0;i<data.length;i+=10)p.push(Array.from(data.subarray(i,i+10)));return {p}}
 class Fluid{
-constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map();this.treePool={}}
+constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map();this.treePool={};this.hydroMode='auto';this.hydroBackend='js';this.hydroTrials=new Map();this.hydroKernel=null;this.hydroUnavailable=false}
+setHydroMode(mode){if(!['auto','js','wasm','scalar'].includes(mode))throw Error('Invalid hydro backend');this.hydroMode=mode;this.hydroTrials.clear();if(mode==='js')this.hydroKernel=null;return this}
 // Geometry-owned Float64 columns: refreshed at every spatial invalidation.
 // Never use them for a different particle subset or after drift.
 gravityColumns(){const p=this.p,n=p.length,m=this.scratch('gravityMass',n),x=this.scratch('gravityX',n),y=this.scratch('gravityY',n),h=this.scratch('gravityH',n);for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];h[i]=q[6]}return {m,x,y,h}}
@@ -191,20 +192,42 @@ geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
  this.cache={p,root,rho,neighbours,indices,kernels,count,columns:this.gravityColumns(),grav:new Map()}
  }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=gravity(c.root,p,ax,ay,theta,c.columns);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 // Balsara limiter: artificial viscosity acts on compression, not orbital shear.
-shearLimiter(c,signal=null,sound=null){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=new Float64Array(n),rho=c.rho;
+shearLimiter(c,signal=null,sound=null,internal=false){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho;
  const visit=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0)=>{if(!r)return;const a=p[i],b=p[j],vx=b[3]-a[3],vy=b[4]-a[4],d=(vx*dx+vy*dy)*g,z=(vy*dx-vx*dy)*g;div[i]+=b[0]*d;div[j]+=a[0]*d;curl[i]+=b[0]*z;curl[j]+=a[0]*z;if(signal){const s=.5*(sound[i]+sound[j])+1.5*Math.max(0,(vx*dx+vy*dy)/r);signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)}};
  if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)visit(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j])}else pairs(c.root,p,visit);
  for(let i=0;i<n;i++){const a=p[i],d=Math.abs(div[i]),z=Math.abs(curl[i]);f[i]=d/(d+z+1e-4*rho[i]*(sound?sound[i]:Math.sqrt(a[8]+thermalSound2(a)))/a[6])}return f}
-forces(bodies=[],theta=this.p.length<=256?0:.45,precomputedLimiter=null){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=g0.ax.slice(),ay=g0.ay.slice(),du=new Float64Array(n),pressure=this.scratch('pressure',n),thermalPressure=this.scratch('thermalPressure',n),thermalSound=this.scratch('thermalSound',n),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count,neighbourBuilds:this.neighbourBuilds,neighbourReuses:this.neighbourReuses};
+forces(bodies=[],theta=this.p.length<=256?0:.45,precomputedLimiter=null,internal=false){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=internal?this.scratch('stepAx',n):g0.ax.slice(),ay=internal?this.scratch('stepAy',n):g0.ay.slice(),du=internal?this.scratch('stepDu',n,true):new Float64Array(n),pressure=this.scratch('pressure',n),thermalPressure=this.scratch('thermalPressure',n),thermalSound=this.scratch('thermalSound',n),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count,neighbourBuilds:this.neighbourBuilds,neighbourReuses:this.neighbourReuses};
+if(internal){ax.set(g0.ax);ay.set(g0.ay)}
 for(let i=0;i<n;i++){const q=p[i],inv=1/rho[i];thermalSound[i]=thermalSound2(q);thermalPressure[i]=thermalCoeff(q[9])*q[5]*inv;pressure[i]=q[8]*Math.max(0,rho[i]-q[7])*inv*inv+thermalPressure[i]}
-const limiter=precomputedLimiter||this.shearLimiter(c);
-const hydroPair=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0,muf=h/(r*r+.01*h*h))=>{if(!r)return;const a=p[i],b=p[j],vx=a[3]-b[3],vy=a[4]-b[4],dot=vx*dx+vy*dy,mu=dot*muf,vis=dot<0?(-Math.sqrt(Math.max(a[8],b[8])+Math.max(thermalSound[i],thermalSound[j]))*mu+2*mu*mu)/((rho[i]+rho[j])/2)*.5*(limiter[i]+limiter[j]):0,f=-(pressure[i]+pressure[j]+vis)*g,thermal=-(thermalPressure[i]+thermalPressure[j]+vis)*g,work=-.5*thermal*dot;du[i]+=b[0]*work;du[j]+=a[0]*work;ax[i]+=b[0]*f*dx;ay[i]+=b[0]*f*dy;ax[j]-=a[0]*f*dx;ay[j]-=a[0]*f*dy};if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)hydroPair(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j],c.kernels[j+1])}else pairs(root,p,hydroPair);
+const limiter=precomputedLimiter||this.shearLimiter(c,null,null,internal);
+const hydroPair=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0,muf=h/(r*r+.01*h*h))=>{if(!r)return;const a=p[i],b=p[j],vx=a[3]-b[3],vy=a[4]-b[4],dot=vx*dx+vy*dy,mu=dot*muf,vis=dot<0?(-Math.sqrt(Math.max(a[8],b[8])+Math.max(thermalSound[i],thermalSound[j]))*mu+2*mu*mu)/((rho[i]+rho[j])/2)*.5*(limiter[i]+limiter[j]):0,f=-(pressure[i]+pressure[j]+vis)*g,thermal=-(thermalPressure[i]+thermalPressure[j]+vis)*g,work=-.5*thermal*dot;du[i]+=b[0]*work;du[j]+=a[0]*work;ax[i]+=b[0]*f*dx;ay[i]+=b[0]*f*dy;ax[j]-=a[0]*f*dx;ay[j]-=a[0]*f*dy};const jsHydro=()=>{if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)hydroPair(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j],c.kernels[j+1])}else pairs(root,p,hydroPair);};
+this.hydroBackend='js';
+const forced=this.hydroMode==='wasm'||this.hydroMode==='scalar',eligible=c.neighbours&&K?.createHydro&&!this.hydroUnavailable&&(forced||(this.hydroMode==='auto'&&n>=2048&&c.count>=8192&&typeof performance!=='undefined'));
+if(eligible){
+ const key=Math.floor(Math.log2(n))+':'+Math.floor(Math.log2(c.count||1)),trial=this.hydroTrials.get(key)||{runs:0,js:[],wasm:[],choice:null};
+ const compiled=(a,b,u)=>{this.hydroKernel||=K.createHydro();this.hydroKernel.run(c,p,pressure,thermalPressure,thermalSound,limiter,a,b,u,this.hydroMode==='scalar'?'scalar':'simd')};
+ if(forced||trial.choice==='wasm'){
+  try{compiled(ax,ay,du);this.hydroBackend=this.hydroMode==='scalar'?'wasm-scalar':'wasm-simd'}catch(e){this.hydroUnavailable=true;this.hydroKernel=null;jsHydro()}
+ }else if(trial.choice==='js'){jsHydro()}
+ else{
+  // Preserve authoritative JS outputs. First sample warms up, then compare
+  // three measured executions, including geometry transfer and output checks.
+  const a=ax.slice(),b=ay.slice(),u=du.slice(),start=performance.now();jsHydro();const jsMs=performance.now()-start;
+  try{const t=performance.now();compiled(a,b,u);const wasmMs=performance.now()-t;
+   if(!a.every((v,i)=>Object.is(v,ax[i])&&Object.is(b[i],ay[i])&&Object.is(u[i],du[i])))throw Error('Hydro backend mismatch');
+   if(trial.runs++){trial.js.push(jsMs);trial.wasm.push(wasmMs)}
+   if(trial.js.length>=3){const median=a=>a.slice().sort((x,y)=>x-y)[1];trial.choice=median(trial.js)>0&&median(trial.wasm)<median(trial.js)*.8?'wasm':'js'}
+  }catch(e){this.hydroUnavailable=true;this.hydroKernel=null;trial.choice='js'}
+  if(this.hydroTrials.size>=32&&!this.hydroTrials.has(key))this.hydroTrials.clear();this.hydroTrials.set(key,trial);
+  if(trial.choice==='js'&&![...this.hydroTrials.values()].some(t=>t.choice==='wasm'))this.hydroKernel=null;
+ }
+}else jsHydro();
 for(let i=0;i<n;i++){const a=p[i];for(let j=0;j<bodies.length;j++){const b=bodies[j],dx=b.x-a[1],dy=b.y-a[2],soft=Math.max(b.r,a[6]*.4),f=G/Math.pow(dx*dx+dy*dy+soft*soft,1.5);ax[i]+=b.m*f*dx;ay[i]+=b.m*f*dy;ba[j].x-=a[0]*f*dx;ba[j].y-=a[0]*f*dy}}this.stats=stats;return {ax,ay,du,rho,ba,stats}}
-limit(bodies,max,prepare=false){let h=max;if(!this.p.length)return h;const p=this.p,c=this.geometry(p.length<=256?0:.45),signal=this.scratch('signal',p.length),sound=this.scratch('sound',p.length),theta=p.length<=256?0:.45;for(let i=0;i<p.length;i++)signal[i]=sound[i]=Math.sqrt(p[i][8]+thermalSound2(p[i]));const limiter=this.shearLimiter(c,signal,sound),g=this.forces(bodies,theta,limiter);if(prepare)this.preparedForces=g;
+limit(bodies,max,prepare=false,internal=false){let h=max;if(!this.p.length)return h;const p=this.p,c=this.geometry(p.length<=256?0:.45),signal=this.scratch('signal',p.length),sound=this.scratch('sound',p.length),theta=p.length<=256?0:.45;for(let i=0;i<p.length;i++)signal[i]=sound[i]=Math.sqrt(p[i][8]+thermalSound2(p[i]));const limiter=this.shearLimiter(c,signal,sound,internal),g=this.forces(bodies,theta,limiter,internal);if(prepare)this.preparedForces=g;
  for(let i=0;i<p.length;i++){const q=p[i];h=Math.min(h,.12*q[6]/Math.max(signal[i],1e-30),.12*Math.sqrt(q[6]/Math.max(1e-30,Math.hypot(g.ax[i],g.ay[i]))));for(const b of bodies){const r=Math.max(b.r,q[6],Math.hypot(b.x-q[1],b.y-q[2])),v=Math.hypot(b.vx-q[3],b.vy-q[4]);h=Math.min(h,.06*Math.sqrt(r**3/(G*b.m)),v?.08*r/v:Infinity)}}return h}
 
-kick(bodies,dt,limiter=null,prepared=null){if(!this.p.length)return;const f=prepared||this.forces(bodies,undefined,limiter);for(let i=0;i<this.p.length;i++){const p=this.p[i];p[3]+=f.ax[i]*dt;p[4]+=f.ay[i]*dt;p[5]=Math.max(0,p[5]+f.du[i]*dt)}for(let i=0;i<bodies.length;i++){bodies[i].vx+=f.ba[i].x*dt;bodies[i].vy+=f.ba[i].y*dt}}
-step(max){if(!this.p.length)return max;const dt=this.limit([],max,true),f=this.preparedForces;this.preparedForces=null;if(!(dt>1e-12))return 0;this.kick([],dt/2,null,f);this.drift(dt);this.kick([],dt/2);return dt}
+kick(bodies,dt,limiter=null,prepared=null,internal=false){if(!this.p.length)return;const f=prepared||this.forces(bodies,undefined,limiter,internal);for(let i=0;i<this.p.length;i++){const p=this.p[i];p[3]+=f.ax[i]*dt;p[4]+=f.ay[i]*dt;p[5]=Math.max(0,p[5]+f.du[i]*dt)}for(let i=0;i<bodies.length;i++){bodies[i].vx+=f.ba[i].x*dt;bodies[i].vy+=f.ba[i].y*dt}}
+step(max){if(!this.p.length)return max;const dt=this.limit([],max,true,true),f=this.preparedForces;this.preparedForces=null;if(!(dt>1e-12))return 0;this.kick([],dt/2,null,f);this.drift(dt);this.kick([],dt/2,null,null,true);return dt}
 clusters(analyze=true,keepMembers=false){const p=this.p,n=p.length;if(!n)return [];const root=this.cache?.p===p?this.cache.root:tree(p),densities=analyze?(this.cache?.p===p?this.cache.rho:this.density(root)):null,parent=Int32Array.from({length:n},(_,i)=>i),rank=new Uint8Array(n),find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i};const link=(i,j,dx,dy,r,h)=>{if(r>1.55*h)return;let a=find(i),b=find(j);if(a===b)return;if(rank[a]<rank[b])[a,b]=[b,a];parent[b]=a;if(rank[a]===rank[b])rank[a]++};const neighbours=this.cache?.p===p?this.cache.neighbours:null;if(neighbours){for(let k=0,j=0;k<neighbours.length;k+=4,j+=2)link(this.cache.indices[j],this.cache.indices[j+1],neighbours[k],neighbours[k+1],neighbours[k+2],neighbours[k+3])}else pairs(root,p,link);const groups=new Map();for(let i=0;i<n;i++){const a=p[i],k=find(i);let q=groups.get(k);if(!q){q={m:0,x:0,y:0,vx:0,vy:0,r:0,count:0,materials:new Array(materials.length).fill(0),members:[]};groups.set(k,q)}q.m+=a[0];q.x+=a[0]*a[1];q.y+=a[0]*a[2];q.vx+=a[0]*a[3];q.vy+=a[0]*a[4];q.materials[a[9]]+=a[0];q.count++;q.members.push(i)}const out=[];for(const q of groups.values()){q.x/=q.m;q.y/=q.m;q.vx/=q.m;q.vy/=q.m;for(const i of q.members){const a=p[i];q.r=Math.max(q.r,Math.hypot(a[1]-q.x,a[2]-q.y)+a[6])}if(analyze&&q.count>=4){const theta=n<=256?0:.45,cached=q.count===n&&this.cache?.p===p?this.cache.grav.get(theta):null;let potential;if(cached)potential=cached.stats.E;else{const local=q.members.map(i=>p[i]);potential=gravity(tree(local),local,null,null,local.length<=256?0:.45).E;}let kinetic=0,thermal=0;for(const i of q.members){const a=p[i];kinetic+=.5*a[0]*((a[3]-q.vx)**2+(a[4]-q.vy)**2);const ratio=Math.max(1,densities[i]/a[7]);thermal+=a[0]*(a[5]+a[8]*(Math.log(ratio)+1/ratio-1))}q.binding=potential+kinetic+thermal;q.bound=q.binding<0;q.virial=2*kinetic/Math.max(1e-100,-potential)}if(!keepMembers)delete q.members;out.push(q)}out.sort((a,b)=>b.m-a.m);const host=out.find(q=>q.bound);if(host)for(const q of out){if(q===host||!q.bound||q.count<8)continue;const x=q.x-host.x,y=q.y-host.y,vx=q.vx-host.vx,vy=q.vy-host.vy,r=Math.hypot(x,y),mu=G*(q.m+host.m);if(r<=q.r+host.r)continue;const E=.5*(vx*vx+vy*vy)-mu/r,L=x*vy-y*vx;if(E>=0)continue;const a=-mu/(2*E),e=Math.sqrt(Math.max(0,1+2*E*L*L/(mu*mu))),peri=a*(1-e);q.orbit={a,e,peri,period:2*PI*Math.sqrt(a**3/mu),candidate:peri>Math.max(q.r+host.r,2.44*host.r*Math.cbrt(host.m*q.r**3/(q.m*host.r**3)))}}return out}
 refine(bodies=[],cloud=[],maxNew=256,orbitalPriority=null){
  const n=this.p.length,room=Math.min(MAX-n,Math.max(0,Math.trunc(maxNew)),Math.max(1,Math.floor(n/8)));if(!room||!n)return {added:0,error:0,reason:"cap"};
@@ -225,5 +248,5 @@ energyComponents(bodies=[]){if(!this.p.length)return {total:0,gravity:0,kinetic:
 }
 return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials,chemistryRules,chemistryTemperature,chemistryInventory,react}
 }
-if(typeof module!=="undefined")module.exports=createFluid(require("./physics.js"));
-if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics);
+if(typeof module!=="undefined")module.exports=createFluid(require("./physics.js"),require("./sph-kernels.js"));
+if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics,window.AstraSPHKernels);

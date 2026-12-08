@@ -784,3 +784,25 @@ for(const n of [1024,128,257,1024]){
  for(let k=0;k<2;k++){const a=f.step(1e-4),b=fresh.step(1e-4);check("Reused tree after population resize "+n+"/"+k,a===b&&JSON.stringify(f.snapshot())===JSON.stringify(fresh.snapshot()))}
 }
 }
+
+{
+// Compare compiled hydrodynamics to the JS loop: shock, warm mixed material,
+// moving geometry and resize. Forced modes must actually execute the kernels.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidsulfide","fluidmoon"])for(const n of [128,257,1024]){
+ const state=S.scene(scene,n,{seed:7,variation:.35}).snapshot(),a=new F.Fluid().setHydroMode("js"),b=new F.Fluid().setHydroMode("wasm"),s=new F.Fluid().setHydroMode("scalar");
+ a.restore(state);b.restore(state);s.restore(state);
+ for(let j=0;j<3;j++){const dt=a.step(1e-4),db=b.step(1e-4),ds=s.step(1e-4);
+  check("WASM SIMD and scalar reproduce JS "+scene+"/"+n+"/"+j,dt===db&&dt===ds&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot())&&JSON.stringify(a.snapshot())===JSON.stringify(s.snapshot())&&b.hydroBackend==="wasm-simd"&&s.hydroBackend==="wasm-scalar");
+ }
+}
+const a=new F.Fluid().setHydroMode("js"),b=new F.Fluid().setHydroMode("wasm");
+for(const n of [512,128,1024,257]){const state=S.scene("fluidimpact",n).snapshot();a.restore(state);b.restore(state);
+ check("WASM memory refresh after resize "+n,a.step(1e-4)===b.step(1e-4)&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot())&&b.hydroBackend==="wasm-simd");
+}
+// Public force arrays must never alias the internal step buffers.
+const f=S.scene("fluidimpact",512).setHydroMode("js"),g=new F.Fluid().setHydroMode("js");g.restore(f.snapshot());
+const old=f.forces(),copy=Array.from(old.ax);
+for(let k=0;k<4;k++){const dt=f.step(1e-4),dg=g.limit([],1e-4);g.kick([],dg/2);g.drift(dg);g.kick([],dg/2);check("Internal step workspace reproduces independent public kicks "+k,dt===dg&&JSON.stringify(f.snapshot())===JSON.stringify(g.snapshot()))}
+check("Internal step workspace preserves public arrays",old.ax.every((v,i)=>Object.is(v,copy[i])));
+}
