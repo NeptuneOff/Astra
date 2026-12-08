@@ -1,8 +1,8 @@
 "use strict";
-function createEncounter(P){
+function createEncounter(P,maxCount=65536){
  const {AU,DAY,G}=P;
  function setup({mass=1,radius=6371,ratio=.136,impactorRadius=3377,speed=10,offset=.42,contactSpeed=null,contactAngle=null,escapeRatio=null,spinHours=0,spinHours2=0,count=2048}={}){
-  if(![mass,radius,ratio,impactorRadius,speed,offset,count].every(Number.isFinite)||mass<.000001||mass>10||radius<10||radius>50000||ratio<.001||ratio>3||impactorRadius<10||impactorRadius>50000||speed<.1||speed>100||offset<0||offset>1||!Number.isInteger(count)||count<64||count>65536)throw Error("Paramètres d'impact hors limites");
+  if(![mass,radius,ratio,impactorRadius,speed,offset,count].every(Number.isFinite)||mass<.000001||mass>10||radius<10||radius>50000||ratio<.001||ratio>3||impactorRadius<10||impactorRadius>50000||speed<.1||speed>100||offset<0||offset>1||!Number.isInteger(count)||count<64||count>maxCount)throw Error("Paramètres d'impact hors limites");
   const m1=mass/332946,m2=m1*ratio,R=radius*1000/AU,r=impactorRadius*1000/AU,contact=R+r,d0=1.15*contact,mu=G*(m1+m2),escape=Math.sqrt(2*mu/contact);
   let v=speed*1000*DAY/AU,bOffset=offset;
   if(contactAngle!==null||contactSpeed!==null||escapeRatio!==null){
@@ -19,5 +19,5 @@ function createEncounter(P){
  }
  return {setup}
 }
-if(typeof module!=="undefined")module.exports=createEncounter(require("./physics.js"));
+if(typeof module!=="undefined"){const P=require("./physics.js");module.exports=createEncounter(P);module.exports.createExperimentalEncounter=()=>createEncounter(P,131072)}
 if(typeof window!=="undefined")window.AstraEncounter=createEncounter(window.AstraPhysics);

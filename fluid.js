@@ -1,6 +1,7 @@
 "use strict";
-function createFluid(P,K){
-const {G,AU,DAY}=P,MAX=65536,PI=Math.PI;
+function createFluid(P,K,MAX=65536){
+if(MAX!==65536&&MAX!==131072)throw Error('Unsupported experimental SPH capacity');
+const {G,AU,DAY}=P,PI=Math.PI;
 // Effective planar Mie-Gruneisen-like thermal closure, not calibrated phase EOS.
 // Rock retains the historical coefficient. Iron/ice use bounded material-specific response.
 // IDs 0–2 are immutable for backwards-compatible particle snapshots.
@@ -149,7 +150,9 @@ setGravityMode(mode){if(!['auto','js','wasm'].includes(mode))throw Error('Invali
 evaluateGravity(c,theta,ax,ay){
  const js=()=>gravity(c.root,this.p,ax,ay,theta,c.columns);this.gravityBackend='js';
  const n=this.p.length,forced=this.gravityMode==='wasm';
- if(!c.root||!K?.createGravity||this.gravityUnavailable||(!forced&&(this.gravityMode!=='auto'||n<512||typeof performance==='undefined')))return js();
+ // The shipped gravity binary has uint32 interaction counters. At larger
+ // experimental populations, its worst-case pair count can overflow.
+ if(n>65536||!c.root||!K?.createGravity||this.gravityUnavailable||(!forced&&(this.gravityMode!=='auto'||n<512||typeof performance==='undefined')))return js();
  const key=theta+':'+Math.floor(Math.log2(n)),trial=this.gravityTrials.get(key)||{runs:0,js:[],wasm:[],choice:null};
  const compiled=(a,b,commit)=>{this.gravityKernel||=K.createGravity();return this.gravityKernel.run(c.root,c.columns,a,b,G,theta,commit)};
  if(forced||trial.choice==='wasm'){try{const result=compiled(ax,ay,true);this.gravityBackend='wasm';return result}catch(e){this.gravityUnavailable=true;this.gravityKernel=null;return js()}}
@@ -307,5 +310,5 @@ energyComponents(bodies=[]){if(!this.p.length)return {total:0,gravity:0,kinetic:
 }
 return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials,chemistryRules,chemistryTemperature,chemistryInventory,react}
 }
-if(typeof module!=="undefined")module.exports=createFluid(require("./physics.js"),require("./sph-kernels.js"));
+if(typeof module!=="undefined"){const P=require("./physics.js"),K=require("./sph-kernels.js");module.exports=createFluid(P,K);module.exports.createExperimentalFluid=()=>createFluid(P,K,131072)}
 if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics,window.AstraSPHKernels);

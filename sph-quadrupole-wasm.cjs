@@ -6,7 +6,7 @@ function createQuadrupole(binary=path.join(__dirname,"sph-quadrupole.wasm")){
  const stats=new Float64Array(3);
  function run(root,columns,ax,ay,G,theta=.45){
   if(!root)return {E:0,exact:0,approx:0};const n=columns.m.length,used=root.used,force=ax!==null;
-  if(!Number.isFinite(theta)||theta<0||(ax===null)!==(ay===null)||root.particleIds.length!==n||[columns.x,columns.y,columns.h].some(a=>a.length!==n)||(force&&(ax.length!==n||ay.length!==n)))throw Error("Invalid quadrupole layout");
+  if(n>65536||!Number.isFinite(theta)||theta<0||(ax===null)!==(ay===null)||root.particleIds.length!==n||[columns.x,columns.y,columns.h].some(a=>a.length!==n)||(force&&(ax.length!==n||ay.length!==n)))throw Error("Invalid quadrupole layout");
   let cursor=Number(__heap_base.value),off=[];
   const arr=[root.particleIds,root.data.subarray(0,used*12),root.ranges.subarray(0,used*2),root.children.subarray(0,used*4),root.degree.subarray(0,used),columns.m,columns.x,columns.y,columns.h,ax||new Float64Array(0),ay||new Float64Array(0),stats];
   const reserve=bytes=>{cursor=Math.ceil(cursor/8)*8;const ptr=cursor;cursor+=bytes;return ptr};

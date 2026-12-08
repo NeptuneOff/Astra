@@ -47,7 +47,7 @@
   if(!gravityModule){const bytes=typeof Buffer!=="undefined"?Uint8Array.from(Buffer.from(GRAVITY_BINARY,"base64")):Uint8Array.from(atob(GRAVITY_BINARY),s=>s.charCodeAt(0));gravityModule=new WebAssembly.Module(bytes)}
   const {memory,__heap_base,gravity_flat}=new WebAssembly.Instance(gravityModule).exports;
   function run(root,columns,ax,ay,G,theta,commitNodes=true){
-   const n=columns.m.length,used=root.used;if(!used||root.particleIds.length!==n)throw Error("Invalid flat gravity layout");
+   const n=columns.m.length,used=root.used;if(n>65536||!used||root.particleIds.length!==n)throw Error("Invalid flat gravity layout or 32-bit counter capacity");
    let cursor=Number(__heap_base.value),off=[];
    const arr=[root.particleIds,root.data.subarray(0,used*12),root.ranges.subarray(0,used*2),root.children.subarray(0,used*4),root.degree.subarray(0,used),columns.m,columns.x,columns.y,columns.h,ax,ay,new Float64Array(3)];
    for(const a of arr){cursor=Math.ceil(cursor/8)*8;off.push(cursor);cursor+=a.byteLength}
