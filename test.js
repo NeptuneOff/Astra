@@ -912,3 +912,16 @@ for(const n of [128,257,1024,65536]){const groups=Math.ceil(n/64),start=2*n+4097
 {
 const G=require("./sph-gpu.js");check("Resident geometry refresh stages remain present",G.SHADER.includes("fn refreshPressure(")&&G.SHADER.includes("fn shear(")&&G.SHADER.includes("fn density("));
 }
+
+{
+// Compare contiguous Float64 tree construction to the original row path.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(const n of [128,257,1024]){
+ const f=S.scene(scene,n,{seed:7,variation:.35}).setGravityMode("js").setHydroMode("js");
+ for(let j=0;j<2;j++){
+  const a=F.tree(f.p),b=F.tree(f.p,null,f.gravityColumns());
+  const eq=["data","ranges","children","degree","particleIds"].every(k=>a[k].length===b[k].length&&a[k].every((v,i)=>Object.is(v,b[k][i])));
+  check("SoA tree metadata matches row tree exactly "+scene+"/"+n+"/"+j,eq);f.step(1e-4);
+ }
+}
+}
