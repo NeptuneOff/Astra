@@ -1,0 +1,41 @@
+name: Orbital energy drift diagnosis
+on:
+  pull_request:
+    paths:
+      - 'diagnose-orbit.cjs'
+      - '.github/workflows/orbit-diagnosis.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - theta: '0.45'
+            scale: '1'
+          - theta: '0.45'
+            scale: '0.5'
+          - theta: '0.2'
+            scale: '1'
+          - theta: '0'
+            scale: '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Diagnose energy drift (quarter orbit)
+        shell: bash
+        env:
+          THETA: ${{ matrix.theta }}
+          SCALE: ${{ matrix.scale }}
+        run: node diagnose-orbit.cjs --theta="$THETA" --scale="$SCALE" --orbits=0.25 --max-wall=420 | tee astra-orbit-diagnosis.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-orbit-diagnosis-${{ matrix.theta }}-${{ matrix.scale }}
+          path: astra-orbit-diagnosis.jsonl
