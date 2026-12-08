@@ -22,7 +22,7 @@ function createAcceleratedSession(W,F,GPU,Session,clock=()=>performance.now()){
  return async function handle(d){
   const pref=["auto","cpu","gpu"].includes(d.backend)?d.backend:"auto";if(pref!==requested){requested=pref;testedN=0;comparison=null}
   if(d.type!=="advance"){resetResident();testedN=0;comparison=null;choice="cpu";detail=unavailable?unavailable+" · CPU Float64":"CPU Float64 · GPU au lancement";return stats(base(d))}
-  if(!Number.isFinite(d.seconds)||d.seconds<=0||d.seconds>1e8)throw Error("Durée invalide");world.react();const n=world.fluid.p.length;if(pref==="cpu"||!n){resetResident();choice="cpu";detail="CPU Float64";return stats(base(d))}
+  if(!Number.isFinite(d.seconds)||d.seconds<=0||d.seconds>1e8)throw Error("Durée invalide");world.react();const n=world.fluid.p.length;if(pref==="cpu"||!n||n>65536){resetResident();choice="cpu";detail=n>65536?"CPU Float64 · capacité étendue expérimentale":"CPU Float64";return stats(base(d))}
   await initialize();if(!gpu){choice="cpu";detail=unavailable+" · CPU Float64";return stats(base(d))}if(pref==="auto"&&gpu.software){choice="cpu";detail="Adaptateur logiciel · CPU Float64";return stats(base(d))}
   try{
    if(pref==="auto"&&(testedN!==n)){// Compare single full physical steps from the identical checkpoint.
