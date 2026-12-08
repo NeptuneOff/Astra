@@ -1,7 +1,7 @@
 "use strict";
 // Node-only capacity experiment. Production and browser limits remain 65536.
-// All physical parameters and pair support are unchanged. Existing compiled
-// gravity is deliberately bypassed above its safe counter capacity.
+// All physical parameters and pair support are unchanged. Compiled gravity
+// now uses 64-bit counters, including at the experimental population cap.
 const assert=require("node:assert/strict"),{performance}=require("node:perf_hooks"),P=require("./physics.js"),Prod=require("./fluid.js"),World=require("./sph-world.js"),Enc=require("./encounter.js");
 const args=Object.fromEntries(process.argv.slice(2).map(s=>{const m=/^--([a-z-]+)=(.+)$/.exec(s);if(!m)throw Error("Invalid argument "+s);return [m[1],m[2]]}));
 const n=Number(args.count??131072),scene=args.scene??"fluidmoon",seconds=Number(args.seconds??2),maxWall=Number(args["max-wall"]??900);
@@ -22,7 +22,7 @@ while(target-days>1e-12){
  if((performance.now()-start)/1000>maxWall){stop="wall-limit";break}
  const h=Math.min(1e-4,target-days);let t=performance.now(),a=f.step(h);jsMs+=performance.now()-t;t=performance.now();const b=g.step(h);trialMs+=performance.now()-t;
  if(!(a>0&&Number.isFinite(a))||!Object.is(a,b)||!exact(f.p,g.p)){stop="numerical-divergence";break}
- if(n>65536)assert.equal(g.gravityBackend,"js");
+ assert.equal(g.gravityBackend,"wasm","Compiled gravity must execute at expanded capacity");
  const key=g.gravityBackend+"/"+g.hydroBackend;counts[key]=(counts[key]??0)+1;days+=a;steps++;
  const mem=process.memoryUsage();peakRss=Math.max(peakRss,mem.rss);peakHeap=Math.max(peakHeap,mem.heapUsed);
 }

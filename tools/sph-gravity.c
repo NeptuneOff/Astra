@@ -6,7 +6,7 @@
 typedef struct {
  const uint32_t *ids,*ranges; const int32_t *children; const uint8_t *degree;
  double *d; const double *m,*x,*y,*h; double *ax,*ay;
- double G,theta,E; uint32_t exact,approx,force;
+ double G,theta,E; uint64_t exact,approx; uint32_t force;
 } Gravity;
 static inline void pair(Gravity *c,uint32_t i,uint32_t j){
  const double dx=c->x[j]-c->x[i],dy=c->y[j]-c->y[i],soft=.2*(c->h[i]+c->h[j]),d2=dx*dx+dy*dy+soft*soft,r=__builtin_sqrt(d2),mi=c->m[i],mj=c->m[j];
