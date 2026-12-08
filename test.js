@@ -691,3 +691,14 @@ const g=f.forces([],0);check("Mixed hot material forces are finite",[g.ax,g.ay,g
 const G=require("./sph-gpu.js");check("GPU compact cell pass is present",G.SHADER.includes("fn activeCoarse()")&&G.SHADER.includes("links[base+1u+k]"));
 }
 console.log(count+" total regression tests including optimization tests");
+
+{
+// No reaction may occur when only one reactant family is thermally eligible.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const coldType of ["metal","sulfur"]){
+ const f=S.scene("fluidsulfide",256);
+ for(const q of f.p)if(coldType==="metal"?q[9]===0||q[9]===3:q[9]===5)q[5]=0;
+ const before=JSON.stringify(f.snapshot()),r=F.react(f);
+ check("Chemistry skips inactive "+coldType+" without mutation",r.events===0&&!r.rejected&&JSON.stringify(f.snapshot())===before);
+}
+}
