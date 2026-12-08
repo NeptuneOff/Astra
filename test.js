@@ -773,3 +773,14 @@ for(const scene of ["fluidimpact","fluidmoon","fluidtide"]){
  const a=f.forces([],0),b=f.forces([], .45),c=f.forces([],0);check("Flat gravity exact theta replay "+scene,a.ax.every((v,i)=>Object.is(v,c.ax[i])&&Object.is(a.ay[i],c.ay[i]))&&b.ax.every(Number.isFinite));
 }
 }
+
+{
+// Reusable tree arena must refresh topology, bounds and force accumulators.
+const F=require("./fluid.js"),S=require("./sph-world.js"),f=S.scene("fluidmoon",512);
+const a=f.geometry(.45).root;f.drift(1e-8);const b=f.geometry(.45).root;
+check("Spatial node arena reused across drift",a.data.buffer===b.data.buffer&&a.particleIds.buffer===b.particleIds.buffer);
+for(const n of [1024,128,257,1024]){
+ const state=S.scene("fluidimpact",n).snapshot(),fresh=new F.Fluid();fresh.restore(state);f.restore(state);
+ for(let k=0;k<2;k++){const a=f.step(1e-4),b=fresh.step(1e-4);check("Reused tree after population resize "+n+"/"+k,a===b&&JSON.stringify(f.snapshot())===JSON.stringify(fresh.snapshot()))}
+}
+}
