@@ -5,7 +5,7 @@ Baseline: v0.46.0, d2d272e8d89a2c2184dc4ceb62533e72d76889f8. Goal: improve physi
 ## Work queue
 - [ ] P1: hot-loop caches, buffer pools and allocation profiling (first patch merged: thermal sound coefficient cache and exact occupied-cell compaction; remaining buffer pools).
 - [ ] P1: benchmark fixed simulated duration (implementation merged in batch 2; measured runs pending); report simulated seconds per real second, memory, p95/p99, energy, angular momentum, mass; compare against baseline on identical initial states.
-- [ ] P1: hierarchical GPU timestep reduction; verify exact minima and all stages.
+- [x] P1: hierarchical GPU timestep reduction; serial reference retained, browser CI passed (hardware GPU performance not established).
 - [ ] P1: diagnostics, chemistry cache reuse, visual grid spatial index and rendering optimizations; preserve reaction order and fixed simulated-time schedule.
 - [ ] P2: typed SoA Float64 CPU, stable particle IDs, pools and linear spatial tree; compatibility tests and deterministic reference comparison.
 - [ ] P3: WASM SIMD Float64, deterministic multicore reduction, fallback when cross-origin isolation unavailable.
@@ -24,3 +24,8 @@ Run node test.js and browser-test.cjs, compare baseline on identical seeds, fixe
 
 - Batch 2 merged via PR #12 (62d293427dc55a6a898c8adf7a793e3c5325a9d1), CI passed run 48015014308.
 - Batch 3: seven named Float64 CPU scratch buffers for non-escaping pressure/thermal and shear/timestep temporaries. Exact V8 comparison across impact/sulfide scenes, 128/256/512/1024 particles, five steps; resize and result isolation verified. GPU hierarchical timestep uses exact minima over blocks, scratch tail of existing links, auto at n>=1024; serial path retained, browser comparison added. CI pending, no speedup claimed. Next: benchmark actual throughput and remaining pools.
+
+- Batch 3 merged via PR #13, 4c841c16a7bc1daafe0dcd73a9e38dc50fe56217; CI passed run 48015366909.
+- Batch 4: compact-support visual warp indexed by screen tiles in original summation order; exact Float32 mesh vertices in 72 comparisons across 16–4096 particles, camera angles, zoom and rendering quality. WebGPU buffers allocated by power-of-two capacity, preserving current population offsets; mapped readback consumed synchronously without an extra full copy. Added fresh-vs-reused GPU resizing browser test. CI and timing measurements pending. No change to physical equations.
+
+- Batch 4 CI run 48015900054: Node tests passed; browser failed because the new resize fixture requested 64 particles while native scenes require >=128. Corrected fixture to 128,257,128,200; physical acceptance criteria unchanged. Rerun pending.

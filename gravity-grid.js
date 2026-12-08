@@ -32,12 +32,22 @@ function createGravityGrid(P){
   for(const a of q){const u=a.x-x,v=a.y-y,t=1-(u*u+v*v)*a.invR2;if(t<=0)continue;const f=a.alpha*t*t;dx+=u*f;dy+=v*f}
   return [x+dx,y+dy]
  }
- function mesh(p,cam,w,h,strength=1,eco=false,worldSpacing=0){
+ // Bin compact-support sources into screen tiles in original summation order.
+ // Expand bounds by one tile to avoid excluding a source at a floating-point boundary.
+ function indexWarp(prepared,spacing){
+  const step=Math.max(1,spacing*3.5),bins=new Map();
+  for(const a of prepared){const R=Math.sqrt(1/a.invR2),x0=Math.floor((a.x-R)/step)-1,x1=Math.floor((a.x+R)/step)+1,y0=Math.floor((a.y-R)/step)-1,y1=Math.floor((a.y+R)/step)+1;
+   if(![x0,x1,y0,y1].every(Number.isSafeInteger)||x1-x0>32||y1-y0>32)return null;
+   for(let x=x0;x<=x1;x++){let col=bins.get(x);if(!col)bins.set(x,col=new Map());for(let y=y0;y<=y1;y++){let q=col.get(y);if(!q)col.set(y,q=[]);q.push(a)}}
+  }
+  return {step,bins};
+ }
+ function mesh(p,cam,w,h,strength=1,eco=false,worldSpacing=0,indexed=true){
   const src=strength>0?sources(p,cam,w,h,eco?8:12,true):[],target=eco?72:54,raw=target/cam.s,base=10**Math.floor(Math.log10(raw)),spacing=(worldSpacing>0?worldSpacing:[base,base*2,base*5,base*10].reduce((a,b)=>Math.abs(Math.log(b/raw))<Math.abs(Math.log(a/raw))?b:a))*cam.s;
   const c=Math.cos(cam.angle),s=Math.sin(cam.angle),phaseX=((w/2-cam.x*cam.s)%spacing+spacing)%spacing,phaseY=((h/2+cam.y*cam.s)%spacing+spacing)%spacing;
-  const prepared=prepareWarp(src,cam.s,spacing,strength),margin=spacing*2,step=spacing/(eco?4:8),lines=[];
+  const prepared=prepareWarp(src,cam.s,spacing,strength),index=indexed&&prepared.length>8?indexWarp(prepared,spacing):null,empty=[],margin=spacing*2,step=spacing/(eco?4:8),lines=[];
   const hw=(Math.abs(c)*w+Math.abs(s)*h)/2+margin,hh=(Math.abs(s)*w+Math.abs(c)*h)/2+margin,l=w/2-hw,r=w/2+hw,b=h/2-hh,t=h/2+hh;
-  const project=(x,y)=>{const dx=x-w/2,dy=y-h/2,xx=w/2+dx*c-dy*s,yy=h/2+dx*s+dy*c;return warp(xx,yy,src,cam.s,spacing,strength,prepared)};
+  const project=(x,y)=>{const dx=x-w/2,dy=y-h/2,xx=w/2+dx*c-dy*s,yy=h/2+dx*s+dy*c;return warp(xx,yy,src,cam.s,spacing,strength,index?(index.bins.get(Math.floor(xx/index.step))?.get(Math.floor(yy/index.step))||empty):prepared)};
   // Integer lattice indices: both axes share exactly the same deformed intersection.
   const sub=eco?4:8,minX=Math.floor((l-phaseX)/spacing)*sub,maxX=Math.ceil((r-phaseX)/step),minY=Math.floor((b-phaseY)/spacing)*sub,maxY=Math.ceil((t-phaseY)/step),nx=maxX-minX+1,ny=maxY-minY+1,vertices=new Float32Array(nx*ny*2),seen=new Uint8Array(nx*ny);
   let evaluations=0;function vertex(i,j){const k=(i-minX)*ny+j-minY;if(!seen[k]){const q=project(phaseX+i*step,phaseY+j*step);vertices[2*k]=q[0];vertices[2*k+1]=q[1];seen[k]=1;evaluations++}return k*2}
