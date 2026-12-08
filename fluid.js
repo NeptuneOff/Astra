@@ -75,7 +75,7 @@ function pairs(root,p,fn,padding=1){if(!root)return 0;let count=0;function searc
  const dx=Math.max(0,a.l-b.r,b.l-a.r),dy=Math.max(0,a.b-b.t,b.b-a.t);if(dx*dx+dy*dy>=padding*padding*(a.hm+b.hm)**2)return;
  if(a.ids&&b.ids){for(const i of a.ids)for(const j of b.ids)visit(i,j)}else if(!a.ids&&(b.ids||a.size>=b.size))for(const k of a.kids)search(k,b);else for(const k of b.kids)search(a,k)}
  function visit(i,j){const a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])/2;if(r2<4*h*h*padding*padding){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}search(root,root);return count}
-function gravity(root,p,ax,ay,theta=.45){let E=0,exact=0,approx=0;if(!root)return {E,exact,approx};const n=p.length,m=new Float64Array(n),x=new Float64Array(n),y=new Float64Array(n),hs=new Float64Array(n);for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];hs[i]=q[6]}function pair(i,j){const dx=x[j]-x[i],dy=y[j]-y[i],soft=.2*(hs[i]+hs[j]),d2=dx*dx+dy*dy+soft*soft,r=Math.sqrt(d2),mi=m[i],mj=m[j];E-=G*mi*mj/r;exact++;if(ax){const f=G/(d2*r);ax[i]+=f*mj*dx;ay[i]+=f*mj*dy;ax[j]-=f*mi*dx;ay[j]-=f*mi*dy}}
+function gravity(root,p,ax,ay,theta=.45,columns=null){let E=0,exact=0,approx=0;if(!root)return {E,exact,approx};const n=p.length,m=columns?.m||new Float64Array(n),x=columns?.x||new Float64Array(n),y=columns?.y||new Float64Array(n),hs=columns?.h||new Float64Array(n);if(!columns)for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];hs[i]=q[6]}function pair(i,j){const dx=x[j]-x[i],dy=y[j]-y[i],soft=.2*(hs[i]+hs[j]),d2=dx*dx+dy*dy+soft*soft,r=Math.sqrt(d2),mi=m[i],mj=m[j];E-=G*mi*mj/r;exact++;if(ax){const f=G/(d2*r);ax[i]+=f*mj*dx;ay[i]+=f*mj*dy;ax[j]-=f*mi*dx;ay[j]-=f*mi*dy}}
  function visit(a,b){if(a===b){if(a.ids){for(let i=0;i<a.ids.length;i++)for(let j=i+1;j<a.ids.length;j++)pair(a.ids[i],a.ids[j])}else for(let i=0;i<a.kids.length;i++)for(let j=i;j<a.kids.length;j++)visit(a.kids[i],a.kids[j]);return}
  const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy,size=a.size+b.size;
  if(theta>0&&d2>0&&size*size<theta*theta*d2&&d2>4*(a.hm+b.hm)**2){const soft=.2*(a.h+b.h),s2=d2+soft*soft,r=Math.sqrt(s2);E-=G*a.m*b.m/r;approx++;if(ax){const f=G/(s2*r);a.ax+=f*b.m*dx;a.ay+=f*b.m*dy;b.ax-=f*a.m*dx;b.ay-=f*a.m*dy}return}
@@ -85,6 +85,9 @@ function gravity(root,p,ax,ay,theta=.45){let E=0,exact=0,approx=0;if(!root)retur
 function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.length/10>MAX)throw Error("Buffer SPH invalide");const p=[];for(let i=0;i<data.length;i+=10)p.push(Array.from(data.subarray(i,i+10)));return {p}}
 class Fluid{
 constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map()}
+// Geometry-owned Float64 columns: refreshed at every spatial invalidation.
+// Never use them for a different particle subset or after drift.
+gravityColumns(){const p=this.p,n=p.length,m=this.scratch('gravityMass',n),x=this.scratch('gravityX',n),y=this.scratch('gravityY',n),h=this.scratch('gravityH',n);for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];h[i]=q[6]}return {m,x,y,h}}
 // Scratch arrays never escape through the public force/limiter results.
 scratch(name,n,zero=false){let a=this.scratchBuffers.get(name);if(!a||a.length<n){a=new Float64Array(Math.min(MAX,Math.max(n,64,(a?.length||0)*2)));this.scratchBuffers.set(name,a)}if(zero)a.fill(0,0,n);return a.length===n?a:a.subarray(0,n)}
 clear(){this.p=[];this.cache=null;this.verlet=null}
@@ -144,8 +147,8 @@ geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
  });
  const neighbours=packed?data.subarray(0,used*4):null,indices=packed?ids.subarray(0,used*2):null,kernels=packed?(this.kernelBuffer?.length>=count*2?this.kernelBuffer:this.kernelBuffer=new Float64Array(Math.max(count*2,Math.ceil(count*2*1.25)))).subarray(0,count*2):null;
  if(neighbours)for(let k=0,j=0;k<neighbours.length;k+=4,j+=2){const r=neighbours[k+2],h=neighbours[k+3];kernels[j]=r?grad(r,h)/r:0;kernels[j+1]=h/(r*r+.01*h*h)}
- this.cache={p,root,rho,neighbours,indices,kernels,count,grav:new Map()}
- }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=gravity(c.root,p,ax,ay,theta);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
+ this.cache={p,root,rho,neighbours,indices,kernels,count,columns:this.gravityColumns(),grav:new Map()}
+ }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=gravity(c.root,p,ax,ay,theta,c.columns);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 // Balsara limiter: artificial viscosity acts on compression, not orbital shear.
 shearLimiter(c,signal=null,sound=null){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=new Float64Array(n),rho=c.rho;
  const visit=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0)=>{if(!r)return;const a=p[i],b=p[j],vx=b[3]-a[3],vy=b[4]-a[4],d=(vx*dx+vy*dy)*g,z=(vy*dx-vx*dy)*g;div[i]+=b[0]*d;div[j]+=a[0]*d;curl[i]+=b[0]*z;curl[j]+=a[0]*z;if(signal){const s=.5*(sound[i]+sound[j])+1.5*Math.max(0,(vx*dx+vy*dy)/r);signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)}};
@@ -169,7 +172,7 @@ refine(bodies=[],cloud=[],maxNew=256,orbitalPriority=null){
  const orbitalAdded=rank.reduce((s,q)=>s+(orbitalPriority?.[q.i]>0?1:0),0),indices=new Set(rank.map(q=>q.i)),before=this.energy(bodies)+this.crossEnergy(cloud),scale=Math.abs(this.geometry(n<=256?0:.45).grav.get(n<=256?0:.45).stats.E)+Math.abs(before),candidate=new Fluid();
  for(let i=0;i<n;i++){const p=this.p[i];if(!indices.has(i)){candidate.p.push(p.slice());continue}const angle=i*2.399963229728653,d=p[6]*.25;for(const sign of [-1,1]){const q=p.slice();q[0]/=2;q[1]+=sign*d*Math.cos(angle);q[2]+=sign*d*Math.sin(angle);q[6]/=Math.sqrt(2);candidate.p.push(q)}}
  const after=candidate.energy(bodies)+candidate.crossEnergy(cloud),error=Math.abs(after-before)/Math.max(1e-100,scale);if(!Number.isFinite(error)||error>.02)return {added:0,error,reason:"energy"};
- this.p=candidate.p;this.cache=candidate.cache;this.geometryBuffer=candidate.geometryBuffer;this.geometryIds=candidate.geometryIds;this.kernelBuffer=candidate.kernelBuffer;return {added:rank.length,orbitalAdded,error,reason:"ok"}
+ this.p=candidate.p;this.cache=candidate.cache;this.geometryBuffer=candidate.geometryBuffer;this.geometryIds=candidate.geometryIds;this.kernelBuffer=candidate.kernelBuffer;for(const name of ['gravityMass','gravityX','gravityY','gravityH']){const a=candidate.scratchBuffers.get(name);if(a)this.scratchBuffers.set(name,a)};return {added:rank.length,orbitalAdded,error,reason:"ok"}
 }
 captureCandidates(bodies,dt){const hits=new Map();if(!bodies.length)return hits;for(let i=0;i<this.p.length;i++){const p=this.p[i];let chosen=null,best=Infinity;for(const b of bodies){const vx=p[3]-b.vx,vy=p[4]-b.vy,x=p[1]-b.x-vx*dt,y=p[2]-b.y-vy*dt,A=vx*vx+vy*vy,B=x*vx+y*vy,C=x*x+y*y-b.r*b.r;let t;if(C<=0)t=0;else{const D=B*B-A*C;if(!A||B>=0||D<0)continue;t=C/(-B+Math.sqrt(D));if(t<0||t>dt)continue}if(t<best){best=t;chosen=b}}if(chosen){if(!hits.has(chosen))hits.set(chosen,[]);hits.get(chosen).push(i)}}return hits}
 removeIndices(hits){if(!hits.size)return;const removed=new Set([...hits.values()].flat());this.p=this.p.filter((_,i)=>!removed.has(i));this.cache=null}
