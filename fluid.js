@@ -27,12 +27,12 @@ function chemistryTemperature(p){return 298.15+p[5]*specificSI/heatCapacity[p[9]
 function chemistryInventory(p){const masses=new Float64Array(materials.length);for(const q of p)masses[q[9]]+=q[0];const elements={iron:masses[0],nickel:masses[3],sulfur:masses[5]};for(const rule of chemistryRules){const m=masses[rule.product],metal=m/(1+rule.ratio);elements[rule.a===0?"iron":"nickel"]+=metal;elements.sulfur+=m-metal}return {masses:Array.from(masses),elements}}
 function react(f,maxEvents=32){
  const p=f.p,n=p.length,report={events:0,products:[0,0],heat:0,rejected:false};if(n<2||!p.some(q=>q[9]===5)||!p.some(q=>q[9]===0||q[9]===3))return report;
- const eligible=new Uint8Array(n);for(let i=0;i<n;i++)if([0,3,5].includes(p[i][9]))eligible[i]=chemistryTemperature(p[i])>=650?1:0;
- const nearest=new Array(n);pairs(tree(p),p,(i,j,dx,dy,r,h)=>{if(!eligible[i]||!eligible[j]||r>.85*h)return;const a=p[i][9],b=p[j][9],rule=chemistryRules.find(q=>(q.a===a&&q.b===b)||(q.a===b&&q.b===a));if(!rule)return;const metal=a===rule.a?i:j,sulfur=metal===i?j:i,d=r/h,old=nearest[metal];if(!old||d<old.d||(d===old.d&&sulfur<old.sulfur))nearest[metal]={metal,sulfur,rule,d}});const candidates=nearest.filter(Boolean);
+ const eligible=new Uint8Array(n);let hotMetal=false,hotSulfur=false;for(let i=0;i<n;i++){const k=p[i][9];if((k===0||k===3||k===5)&&chemistryTemperature(p[i])>=650){eligible[i]=1;if(k===5)hotSulfur=true;else hotMetal=true}}if(!hotMetal||!hotSulfur)return report;
+ const root=tree(p),nearest=new Array(n);pairs(root,p,(i,j,dx,dy,r,h)=>{if(!eligible[i]||!eligible[j]||r>.85*h)return;const a=p[i][9],b=p[j][9],metalType=a===5?b:b===5?a:-1,rule=metalType===0?chemistryRules[0]:metalType===3?chemistryRules[1]:null;if(!rule)return;const metal=a===rule.a?i:j,sulfur=metal===i?j:i,d=r/h,old=nearest[metal];if(!old||d<old.d||(d===old.d&&sulfur<old.sulfur))nearest[metal]={metal,sulfur,rule,d}});const candidates=nearest.filter(Boolean);
  if(!candidates.length)return report;
  candidates.sort((a,b)=>a.d-b.d||a.metal-b.metal||a.sulfur-b.sulfur);
  const used=new Uint8Array(n),next=p.slice(),products=[];let heat=0;
- const rho=f.density();
+ const rho=f.density(root);
  function product(q,m,rule,index){const a=q.slice();a[0]=m;a[8]*=materials[rule.product].stiffness/materials[q[9]].stiffness;a[9]=rule.product;
   // Match stored elastic energy at the instantaneous density when stiffness changes.
   const old=Math.max(1,rho[index]/q[7]),cold=q[8]*(Math.log(old)+1/old-1);
