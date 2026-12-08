@@ -67,24 +67,24 @@ function grad(r,h){let q=r/h;return q>=2||!r?0:10/(7*PI*h**3)*(q<1?-3*q+2.25*q*q
 // Symmetric dual-tree traversal: accepted node pairs exchange equal/opposite
 // forces at their mass centres. Near field and hydrodynamic neighbours stay exact.
 // Flat node arena. All bounds, centres and accumulators retain Float64.
-function tree(p,pool=null){
+function tree(p,pool=null,columns=null){
  if(!p.length)return null;
  // Only the owning Fluid's current geometry uses this pool. Independent
  // chemistry and subset diagnostic trees still own their storage.
- const n=p.length,store=pool||{},idBuffer=store.ids?.length===n?store.ids:new Uint32Array(n),scratch=store.scratch?.length>=n?store.scratch:new Uint32Array(n),counts=store.counts||new Uint32Array(4),cursor=store.cursor||new Uint32Array(4),ids=idBuffer;
+ const n=p.length,store=pool||{},M=columns?.m,X=columns?.x,Y=columns?.y,H=columns?.h,idBuffer=store.ids?.length===n?store.ids:new Uint32Array(n),scratch=store.scratch?.length>=n?store.scratch:new Uint32Array(n),counts=store.counts||new Uint32Array(4),cursor=store.cursor||new Uint32Array(4),ids=idBuffer;
  for(let i=0;i<n;i++)ids[i]=i;
  let cap=Math.max(16,Math.ceil(n/4),store.degree?.length||0),used=0;
  let data=store.data?.length===cap*12?store.data:new Float64Array(cap*12),ranges=store.ranges?.length===cap*2?store.ranges:new Uint32Array(cap*2),children=store.children?.length===cap*4?store.children:new Int32Array(cap*4),degree=store.degree?.length===cap?store.degree:new Uint8Array(cap);
  function grow(){cap*=2;const d=new Float64Array(cap*12),r=new Uint32Array(cap*2),c=new Int32Array(cap*4),g=new Uint8Array(cap);d.set(data);r.set(ranges);c.set(children);g.set(degree);data=d;ranges=r;children=c;degree=g}
  function build(start,end,depth=0){
   if(used===cap)grow();const a=used++,k=a*12;degree[a]=0;data[k+10]=data[k+11]=0;let m=0,x=0,y=0,hs=0,hm=0,l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
-  for(let j=start;j<end;j++){const q=p[ids[j]];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}
+  if(columns){for(let j=start;j<end;j++){const i=ids[j],mi=M[i],xi=X[i],yi=Y[i],hi=H[i];m+=mi;x+=mi*xi;y+=mi*yi;hs+=mi*hi;hm=Math.max(hm,hi);l=Math.min(l,xi);r=Math.max(r,xi);b=Math.min(b,yi);t=Math.max(t,yi)}}else for(let j=start;j<end;j++){const q=p[ids[j]];m+=q[0];x+=q[0]*q[1];y+=q[0]*q[2];hs+=q[0]*q[6];hm=Math.max(hm,q[6]);l=Math.min(l,q[1]);r=Math.max(r,q[1]);b=Math.min(b,q[2]);t=Math.max(t,q[2])}
   const size=Math.max(r-l,t-b);data[k]=m;data[k+1]=x/m;data[k+2]=y/m;data[k+3]=hs/m;data[k+4]=hm;data[k+5]=l;data[k+6]=r;data[k+7]=b;data[k+8]=t;data[k+9]=size;ranges[a*2]=start;ranges[a*2+1]=end;
   if(end-start<=8||depth>=40||size===0)return a;
   const mx=(l+r)/2,my=(b+t)/2;counts.fill(0);
-  for(let j=start;j<end;j++){const q=p[ids[j]];counts[(q[1]>mx?1:0)+(q[2]>my?2:0)]++}
+  if(columns){for(let j=start;j<end;j++){const i=ids[j];counts[(X[i]>mx?1:0)+(Y[i]>my?2:0)]++}}else for(let j=start;j<end;j++){const q=p[ids[j]];counts[(q[1]>mx?1:0)+(q[2]>my?2:0)]++}
   let off=start;for(let j=0;j<4;j++){cursor[j]=off;off+=counts[j]}
-  for(let j=start;j<end;j++){const i=ids[j],q=p[i],c=(q[1]>mx?1:0)+(q[2]>my?2:0);scratch[cursor[c]++]=i}
+  if(columns){for(let j=start;j<end;j++){const i=ids[j],c=(X[i]>mx?1:0)+(Y[i]>my?2:0);scratch[cursor[c]++]=i}}else for(let j=start;j<end;j++){const i=ids[j],q=p[i],c=(q[1]>mx?1:0)+(q[2]>my?2:0);scratch[cursor[c]++]=i}
   ids.set(scratch.subarray(start,end),start);
   const e0=cursor[0],e1=cursor[1],e2=cursor[2];
   // Do not capture the old children array across a recursive capacity grow.
@@ -212,20 +212,20 @@ for(let i=0;i<n;i++)p[i][7]=Math.max(.4*c.rho[i],c.rho[i]-coef[i]*c.rho[i]**2/p[
 // Actual support tests and kernel evaluation always use current positions.
 visitNeighbours(root,fn){const p=this.p,n=p.length;let v=this.verlet,valid=!!v&&v.p===p&&v.ref.length===n*3;if(valid){for(let i=0;i<n;i++){const a=p[i],k=i*3,dx=a[1]-v.ref[k],dy=a[2]-v.ref[k+1];if(a[6]!==v.ref[k+2]||dx*dx+dy*dy>(.18*a[6])**2){valid=false;break}}}if(!valid){const idCap=Math.min(4000000,Math.max(1000000,n*100));const capacity=Math.min(idCap,Math.max(64,n*48));let ids=this.verletPool.ids?.length>=capacity?this.verletPool.ids:new Int32Array(capacity),used=0;this.verletPool.ids=ids;pairs(root,p,(i,j)=>{if(ids){if(used+2>idCap){ids=null;return}if(used+2>ids.length){const next=new Int32Array(Math.min(idCap,ids.length*2));next.set(ids);this.verletPool.ids=ids=next}ids[used++]=i;ids[used++]=j}},1.2);if(!ids){this.verlet=null;return pairs(root,p,fn)}const storage=this.verletPool.ref?.length>=n*3?this.verletPool.ref:new Float64Array(Math.max(n*3,Math.min(MAX*3,(this.verletPool.ref?.length||0)*2)));this.verletPool.ref=storage;const ref=storage.subarray(0,n*3);for(let i=0;i<n;i++){ref[i*3]=p[i][1];ref[i*3+1]=p[i][2];ref[i*3+2]=p[i][6]}v=this.verlet={p,ref,ids:ids.subarray(0,used)};this.neighbourBuilds++}else this.neighbourReuses++;let count=0;const ids=v.ids;for(let k=0;k<ids.length;k+=2){const i=ids[k],j=ids[k+1],a=p[i],b=p[j],dx=a[1]-b[1],dy=a[2]-b[2],r2=dx*dx+dy*dy,h=(a[6]+b[6])*.5;if(r2<4*h*h){fn(i,j,dx,dy,Math.sqrt(r2),h);count++}}return count}
 geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
- const root=tree(p,this.treePool),rho=new Float64Array(n);for(let i=0;i<n;i++)rho[i]=p[i][0]*W(0,p[i][6]);
+ const columns=this.gravityColumns(),root=tree(p,this.treePool,columns),rho=new Float64Array(n);for(let i=0;i<n;i++)rho[i]=columns.m[i]*W(0,columns.h[i]);
  // Preserve pair order and Float64 geometry; only integral indices use Uint32.
  const pairCap=Math.min(1200000,Math.max(300000,n*40)),capacity=Math.min(pairCap,Math.max(16,n*20));
  let data=this.geometryBuffer?.length>=capacity*4?this.geometryBuffer:new Float64Array(capacity*4);
  let ids=this.geometryIds?.length===data.length/2?this.geometryIds:new Uint32Array(data.length/2);
  this.geometryBuffer=data;this.geometryIds=ids;let used=0,packed=true;
- const count=this.visitNeighbours(root,(i,j,dx,dy,r,h)=>{const w=W(r,h);rho[i]+=p[j][0]*w;rho[j]+=p[i][0]*w;
+ const count=this.visitNeighbours(root,(i,j,dx,dy,r,h)=>{const w=W(r,h);rho[i]+=columns.m[j]*w;rho[j]+=columns.m[i]*w;
   if(!packed)return;if(used>=pairCap){packed=false;return}
   if(used*4>=data.length){const cap=Math.min(pairCap,data.length/2),next=new Float64Array(cap*4),nextIds=new Uint32Array(cap*2);next.set(data);nextIds.set(ids);this.geometryBuffer=data=next;this.geometryIds=ids=nextIds}
   const k=used*4,jj=used*2;ids[jj]=i;ids[jj+1]=j;data[k]=dx;data[k+1]=dy;data[k+2]=r;data[k+3]=h;used++;
  });
  const neighbours=packed?data.subarray(0,used*4):null,indices=packed?ids.subarray(0,used*2):null,kernels=packed?(this.kernelBuffer?.length>=count*2?this.kernelBuffer:this.kernelBuffer=new Float64Array(Math.max(count*2,Math.ceil(count*2*1.25)))).subarray(0,count*2):null;
  if(neighbours)for(let k=0,j=0;k<neighbours.length;k+=4,j+=2){const r=neighbours[k+2],h=neighbours[k+3];kernels[j]=r?grad(r,h)/r:0;kernels[j+1]=h/(r*r+.01*h*h)}
- this.cache={p,root,rho,neighbours,indices,kernels,count,columns:this.gravityColumns(),grav:new Map()}
+ this.cache={p,root,rho,neighbours,indices,kernels,count,columns,grav:new Map()}
  }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=this.evaluateGravity(c,theta,ax,ay);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 // Balsara limiter: artificial viscosity acts on compression, not orbital shear.
 shearLimiter(c,signal=null,sound=null,internal=false){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho;
