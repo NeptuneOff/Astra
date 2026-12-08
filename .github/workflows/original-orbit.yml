@@ -1,0 +1,24 @@
+name: Original monopole orbital regression (strict)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Original strict orbital regression (known 512-particle energy failure)
+        shell: bash
+        run: node validate-orbits.cjs | tee astra-original-orbits.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-original-orbit-regression
+          path: astra-original-orbits.jsonl
