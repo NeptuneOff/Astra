@@ -4,7 +4,7 @@ Baseline: v0.46.0, d2d272e8d89a2c2184dc4ceb62533e72d76889f8. Goal: improve physi
 
 ## Work queue
 - [ ] P1: hot-loop caches, buffer pools and allocation profiling (first patch merged: thermal sound coefficient cache and exact occupied-cell compaction; remaining buffer pools).
-- [ ] P1: benchmark fixed simulated duration (implementation in batch 2; pending CI and measured runs); report simulated seconds per real second, memory, p95/p99, energy, angular momentum, mass; compare against baseline on identical initial states.
+- [ ] P1: benchmark fixed simulated duration (implementation merged in batch 2; measured runs pending); report simulated seconds per real second, memory, p95/p99, energy, angular momentum, mass; compare against baseline on identical initial states.
 - [ ] P1: hierarchical GPU timestep reduction; verify exact minima and all stages.
 - [ ] P1: diagnostics, chemistry cache reuse, visual grid spatial index and rendering optimizations; preserve reaction order and fixed simulated-time schedule.
 - [ ] P2: typed SoA Float64 CPU, stable particle IDs, pools and linear spatial tree; compatibility tests and deterministic reference comparison.
@@ -21,3 +21,6 @@ Run node test.js and browser-test.cjs, compare baseline on identical seeds, fixe
 
 - Batch 1 merged via PR #11, a088dbc89cf61ec50a8dc7e3fbf36dbe1170f8f2; Node and browser CI passed (run 48013324197). Hardware GPU execution not established.
 - Batch 2: skip chemistry tree when either reactant family is inactive; reuse freshly built tree for density without reordering pairs, direct two-rule lookup. V8 comparison across 128/256/512/1024 particles, warm and cold, four calls each: identical reports and snapshots. Benchmark now supports --seconds=30 --max-steps=10000, throughput, sampled process memory, p95/p99, mass and angular momentum. State comparisons only at matching simulated time. CI and actual benchmark runs pending.
+
+- Batch 2 merged via PR #12 (62d293427dc55a6a898c8adf7a793e3c5325a9d1), CI passed run 48015014308.
+- Batch 3: seven named Float64 CPU scratch buffers for non-escaping pressure/thermal and shear/timestep temporaries. Exact V8 comparison across impact/sulfide scenes, 128/256/512/1024 particles, five steps; resize and result isolation verified. GPU hierarchical timestep uses exact minima over blocks, scratch tail of existing links, auto at n>=1024; serial path retained, browser comparison added. CI pending, no speedup claimed. Next: benchmark actual throughput and remaining pools.

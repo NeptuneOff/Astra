@@ -702,3 +702,14 @@ for(const coldType of ["metal","sulfur"]){
  check("Chemistry skips inactive "+coldType+" without mutation",r.events===0&&!r.rejected&&JSON.stringify(f.snapshot())===before);
 }
 }
+
+{
+// Scratch buffers must handle growing/shrinking states and never alias public outputs.
+const F=require("./fluid.js"),S=require("./sph-world.js"),f=new F.Fluid();
+for(const n of [512,128,256]){
+ const state=S.scene("fluidimpact",n).snapshot(),fresh=new F.Fluid();fresh.restore(state);f.restore(state);
+ const old=f.forces(),copy=Array.from(old.ax);
+ for(let i=0;i<3;i++){const a=f.step(1e-4),b=fresh.step(1e-4);check("Reused scratch exact after resize "+n+"/"+i,a===b&&JSON.stringify(f.snapshot())===JSON.stringify(fresh.snapshot()))}
+ check("Public force result is not scratch "+n,old.ax.every((v,i)=>Object.is(v,copy[i])));
+}
+}
