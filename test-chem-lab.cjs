@@ -88,3 +88,27 @@ assert(l.at(2,0).n[C.index.Al]<.015);assert(l.inventory().moles[C.index.Al]>.029
 const l=new C.Lab(3,3);l.add(1,1,"MgO",1,1500).add(1,1,"SiO2",1,1500);for(let i=0;i<200;i++)l.step();closed(l);assert(l.inventory().moles[C.index.MgSiO3]>0);
 }
 console.log(JSON.stringify({species:C.species.length,reactions:C.reactions.length,metalFusion:C.species.filter(q=>q.fusion).length,multiMaterialPlateaus:true,liquidMetalTransport:true,mineralChemistry:true}));
+
+{
+// Solvent-limited equilibrium, enthalpy and reversible salt conservation.
+const l=new C.Lab(2,2);l.wall(1,0);l.wall(0,1);l.add(0,0,"NaCl",.02,298.15).add(0,0,"H2O",.1,298.15);
+const c=l.at(0,0),salt=C.index.NaCl,aq=C.index["NaCl(aq)"],cap=.1*C.SALT_RATIO;
+for(let i=0;i<200;i++)l.step();closed(l);
+near(c.n[aq],cap,1e-8);near(c.n[salt]+c.n[aq],.02);assert(C.state(c).T<298.15);
+const n=c.n[aq];l.heat(0,0,10000);for(let i=0;i<10;i++)l.step();closed(l);assert(c.n[aq]<1e-12);near(c.n[salt],.02);assert(l.crystallized>=n*.999999);
+l.heat(0,0,-1e8);closed(l);assert.throws(()=>l.add(0,0,"NaCl(aq)",1));
+}
+{
+// Salt is transported with liquid water but never with vapor alone.
+const l=new C.Lab(2,2);l.add(0,0,"NaCl",.001,300).add(0,0,"H2O",.05,300);
+const c=l.at(0,0),aq=C.index["NaCl(aq)"];for(let i=0;i<200;i++)l.solution(c,.05);
+const a=c.n[aq],h=c.n[C.index.H2O];l.exchange(c,l.at(1,0),.05);closed(l);
+near(l.at(1,0).n[aq]/a,l.at(1,0).n[C.index.H2O]/h);
+l.heat(0,0,5000);l.solution(c,.05);assert(c.n[aq]===0);closed(l);
+}
+{
+const l=new C.Lab(8,8).setGravity(true).setPressureFlow(true);for(let x=0;x<8;x++)l.wall(x,7);
+l.add(3,0,"NaCl",.002,300).add(3,0,"H2O",.05,300);
+for(let i=0;i<150;i++)l.step();closed(l);assert(l.inventory().moles[C.index["NaCl(aq)"]]>0);near(l.inventory().elements.Na,.002);near(l.inventory().elements.Cl,.002);
+}
+console.log("Solubility saturation, cooling, crystallization, liquid-only solute transport and conservation passed");
