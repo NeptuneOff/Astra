@@ -1,0 +1,30 @@
+name: Experimental multirate validation
+on:
+  pull_request:
+    paths:
+      - 'sph-multirate.cjs'
+      - 'test-multirate.cjs'
+      - '.github/workflows/multirate-prototype.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare split integration with unchanged KDK
+        shell: bash
+        run: |
+          set -o pipefail
+          node test-multirate.cjs | tee astra-multirate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-multirate
+          path: astra-multirate.jsonl
+          if-no-files-found: ignore
