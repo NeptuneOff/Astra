@@ -186,9 +186,14 @@ async function create(gpu=globalThis.navigator?.gpu){
  const s=reused?previous.frame:pack(p),b=ensure(n),normalized=days/s.T;if(!Number.isFinite(normalized)||normalized<=0||normalized>1e20)throw Error("Pas GPU invalide");
  const groups=reductionMode==="parallel"||(reductionMode==="auto"&&n>=1024)?Math.ceil(n/WG):0;device.queue.writeBuffer(b.param,0,new Uint32Array([n,s.side,coarse,groups]));if(!reused)device.queue.writeBuffer(b.state,0,s.state);device.queue.writeBuffer(b.time,0,new Float32Array([normalized,0,0,0]));const enc=device.createCommandEncoder();
  const pass=enc.beginComputePass();pass.setBindGroup(0,b.group);function dispatch(entry){pass.setPipeline(pipelines[entry]);pass.dispatchWorkgroups(entry==="timestep"||entry==="finish"||entry==="activeCoarse"?1:entry==="clearGrid"?Math.ceil(s.side*s.side/WG):["clearCoarse","summarizeCoarse","farCoarse"].includes(entry)?Math.ceil(coarse*coarse/WG):Math.ceil(n/WG))}
- function geometry(){for(const entry of ["clearGrid","buildGrid","density"])dispatch(entry);for(const entry of coarse?["clearCoarse","buildCoarse","summarizeCoarse","activeCoarse","farCoarse","nearCoarse"]:["gravityPass"])dispatch(entry)}
+ let geometryBuilds=0;
+ function geometry(){geometryBuilds++;for(const entry of ["clearGrid","buildGrid","density"])dispatch(entry);for(const entry of coarse?["clearCoarse","buildCoarse","summarizeCoarse","activeCoarse","farCoarse","nearCoarse"]:["gravityPass"])dispatch(entry)}
  const accelerationEntry=options.thermalCache===false?"accelerationReference":"acceleration";
- geometry();for(let i=0;i<budget;i++){if(i){dispatch("refreshPressure");dispatch("shear")}dispatch(accelerationEntry);if(groups)dispatch("timestepPartial");dispatch("timestep");dispatch("drift");geometry();for(const entry of [accelerationEntry,"kick","finish"])dispatch(entry)}pass.end();
+ // At the last kick, positions and smoothing lengths did not change. Only
+ // pressure, thermal sound and velocity-dependent shear need refreshing.
+ // This path requires the existing bounded resident checkpoint and is opt-in.
+ const geometryReused=reused&&options.reuseGeometry===true;
+ if(!geometryReused)geometry();for(let i=0;i<budget;i++){if(i||geometryReused){dispatch("refreshPressure");dispatch("shear")}dispatch(accelerationEntry);if(groups)dispatch("timestepPartial");dispatch("timestep");dispatch("drift");geometry();for(const entry of [accelerationEntry,"kick","finish"])dispatch(entry)}pass.end();
 
  enc.copyBufferToBuffer(b.state,0,b.read,0,n*40);enc.copyBufferToBuffer(b.time,0,b.read,n*40,16);device.queue.submit([enc.finish()]);const bytes=n*40+16;await b.read.mapAsync(GPUMapMode.READ,0,bytes);try{const data=new Float32Array(b.read.getMappedRange(0,bytes));
  const elapsed=data[n*10+1]*s.T,steps=Math.round(data[n*10+3]);if(dead||!Number.isFinite(elapsed)||elapsed<=0||elapsed>days*(1+1e-5)||steps<1||steps>budget)throw Error("Résultat temporel GPU invalide");
@@ -201,7 +206,7 @@ async function create(gpu=globalThis.navigator?.gpu){
   // the authoritative Float64 host state. Rebase before scale drift grows.
   if(span<=1.2&&batches<4){s.state.set(data.subarray(0,n*10));token={};resident={p:out,frame:s,slot:b,coarse,batches,token}}
  }
- return {p:out,days:elapsed,steps,gravity:coarse?"cells":"direct",resident:reused,uploadBytes:reused?0:n*40,continuation:token}
+ return {p:out,days:elapsed,steps,gravity:coarse?"cells":"direct",resident:reused,geometryReused,geometryBuilds,uploadBytes:reused?0:n*40,continuation:token}
  }finally{b.read.unmap()}
  }
  return {advance,invalidateResident(){resident=null},dispose(){clear();dead=true;device.destroy()},name:adapter.info?.description||adapter.info?.device||"WebGPU",software:!!adapter.info?.isFallbackAdapter||/swiftshader|llvmpipe|software/i.test(adapter.info?.description||"")}
