@@ -1,6 +1,6 @@
 /* Astra: conservative SPH cached-pair force kernel.
  * Reproduce with clang 17:
- * clang --target=wasm32 -O3 -msimd128 -ffp-contract=off -fno-fast-math -fno-math-errno -nostdlib -Wl,--no-entry -Wl,--export=hydro_scalar -Wl,--export=hydro_simd -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-hydro.wasm sph-hydro.c
+ * clang --target=wasm32 -O3 -msimd128 -ffp-contract=off -fno-fast-math -fno-math-errno -nostdlib -Wl,--no-entry -Wl,--export=hydro_scalar -Wl,--export=hydro_simd -Wl,--export=shear_pairs -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-hydro.wasm sph-hydro.c
  */
 #include <stdint.h>
 #include <wasm_simd128.h>
@@ -32,3 +32,17 @@ static inline void hydro(int simd,uint32_t count,const uint32_t *ids,
 #define PASS count,ids,geom,kernels,m,vx,vy,cs2,rho,pressure,tp,ts,lim,ax,ay,du
 void hydro_scalar(ARGS){hydro(0,PASS);}
 void hydro_simd(ARGS){hydro(1,PASS);}
+/* Exact ordered pair accumulation for Balsara shear and CFL signal. */
+void shear_pairs(uint32_t count,const uint32_t *ids,const double *geom,
+ const double *kernels,const double *m,const double *vx,const double *vy,
+ const double *sound,double *div,double *curl,double *signal,uint32_t with_signal){
+ for(uint32_t k=0;k<count;k++){
+  const uint32_t i=ids[2*k],j=ids[2*k+1];
+  const double dx=geom[4*k],dy=geom[4*k+1],r=geom[4*k+2];
+  if(r==0.0)continue;
+  const double g=kernels[2*k],x=vx[j]-vx[i],y=vy[j]-vy[i];
+  const double dot=x*dx+y*dy,d=dot*g,z=(y*dx-x*dy)*g;
+  div[i]+=m[j]*d;div[j]+=m[i]*d;curl[i]+=m[j]*z;curl[j]+=m[i]*z;
+  if(with_signal){const double s=.5*(sound[i]+sound[j])+1.5*max2(0.0,dot/r);signal[i]=max2(signal[i],s);signal[j]=max2(signal[j],s);}
+ }
+}

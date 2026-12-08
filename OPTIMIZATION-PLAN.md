@@ -4,7 +4,7 @@ Baseline: v0.46.0, d2d272e8d89a2c2184dc4ceb62533e72d76889f8. Goal: improve physi
 
 ## Work queue
 - [ ] P1: hot-loop caches, buffer pools and allocation profiling (first patch merged: thermal sound coefficient cache and exact occupied-cell compaction; remaining buffer pools).
-- [ ] P1: benchmark fixed simulated duration (implementation merged in batch 2; measured runs pending); report simulated seconds per real second, memory, p95/p99, energy, angular momentum, mass; compare against baseline on identical initial states.
+- [x] P1: benchmark fixed simulated duration (CI reports and exact state gates on multiple scenes); report simulated seconds per real second, memory, p95/p99, energy, angular momentum, mass; compare against baseline on identical initial states.
 - [x] P1: hierarchical GPU timestep reduction; serial reference retained, browser CI passed (hardware GPU performance not established).
 - [ ] P1: diagnostics, chemistry cache reuse, visual grid spatial index and rendering optimizations; preserve reaction order and fixed simulated-time schedule.
 - [ ] P2: typed SoA Float64 CPU, stable particle IDs, pools and linear spatial tree; compatibility tests and deterministic reference comparison.
@@ -66,3 +66,8 @@ Run node test.js and browser-test.cjs, compare baseline on identical seeds, fixe
 
 - Batch 15 merged via PR #25 e4c5e84965f93a89ef232202556581012831dfab; CI passed run 48024000173.
 - Batch 16: reuse Verlet ID/reference arrays and union-find parent/rank buffers; classify host membership with dense byte flags instead of a Set. Exact V8 comparisons for impact/moon/tide/sulfide, 128/257/1024 particles, four steps: identical dt, particle states, cluster and orbital diagnostics. Resize and four buffer identity checks passed. Pools retain high-water capacity to reduce allocation churn, not necessarily lower retained RAM. CI and timing pending.
+
+- Batch 16 merged via PR #26 5375ce07685aa507eaaa177733f28f5cbcdafc95; CI passed run 48024446496.
+- Batch 17 merged via PR #27 cfc8bb703a8d12bf9db60f75ea41002f4311b052; CI passed run 48024632662. All repetitions gated for exact finite state and identical simulated duration. 120s moon/tide, 512/2048 particles, throughput +22.01/+56.88% moon and +33.38/+55.32% tide vs v0.46.0, zero state delta in all 16 runs. Not evidence of multi-orbit survival.
+- Batch 18 merged via PR #28 e097513132362f19e472bac915b277af1de7d51a; both CI runs 48025142591 and 48025142148 passed. Node-only experimental multicore prototype preserves per-particle interaction order; 72 exact real worker comparisons, but preparation-inclusive timings not faster (4 workers, 8192 particles: 4.33ms vs JS 3.11ms). Keep disabled. Need shared-memory resident geometry and browser cross-origin isolation before production; current benchmark is cached-force only, WASM comparator includes repeated mode reset.
+- Batch 19: compiled ordered shear/CFL pair accumulation using the same WASM memory as hydro, exact guarded selection only after auto hydro selects WASM, JS fallback, no physical parameter changes. Local Node synthetic kernel (8192 particles,100000 interactions, resident data): exact div/curl/signal, without signal 1.733→0.680ms, with signal 2.683→2.371ms. These are isolated kernel timings, not full-engine throughput. Full CI pending.
