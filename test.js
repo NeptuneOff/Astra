@@ -888,3 +888,16 @@ for(const n of [1024,128,512,1024]){
  for(let i=0;i<2;i++){const x=a.step(1e-4),y=q.step(1e-4);check("Reused Verlet and cluster buffers after resize "+n+"/"+i,x===y&&JSON.stringify(a.snapshot())===JSON.stringify(q.snapshot())&&JSON.stringify(a.clusters(true,true))===JSON.stringify(q.clusters(true,true)))}
 }
 }
+
+{
+// Both compiled shear paths preserve the Balsara limiter and CFL signal bit-for-bit.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(const n of [128,257,1024]){
+ const f=S.scene(scene,n,{seed:7,variation:.35}).setGravityMode("js").setHydroMode("js"),c=f.geometry(n<=256?0:.45),sound=Float64Array.from(f.p,q=>Math.sqrt(q[8]+F.thermalSound2(q))),a=sound.slice(),b=sound.slice();
+ const x=f.shearLimiter(c,a,sound),x0=f.shearLimiter(c);
+ f.setHydroMode("wasm");const y=f.shearLimiter(c,b,sound),y0=f.shearLimiter(c);
+ check("Compiled shear and CFL signal exact "+scene+"/"+n,f.shearBackend==="wasm"&&x.every((v,i)=>Object.is(v,y[i])&&Object.is(x0[i],y0[i])&&Object.is(a[i],b[i])));
+ const g=new F.Fluid().setGravityMode("js").setHydroMode("js");g.restore(f.snapshot());
+ for(let j=0;j<3;j++){const dt=f.step(1e-4),dg=g.step(1e-4);check("Compiled shear full step exact "+scene+"/"+n+"/"+j,dt===dg&&f.shearBackend==="wasm"&&JSON.stringify(f.snapshot())===JSON.stringify(g.snapshot()))}
+}
+}
