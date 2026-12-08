@@ -1,0 +1,40 @@
+name: Long-horizon orbital validation
+on:
+  pull_request:
+    paths:
+      - 'validate-orbits.cjs'
+      - '.github/workflows/orbit-validation.yml'
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Comma-separated particles:orbits (e.g. 64:10,160:3,512:1)
+        default: '64:10,160:3,512:1'
+        type: string
+      max_wall_seconds:
+        description: Maximum wall seconds per case
+        default: '420'
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CASES: ${{ inputs.cases || '64:10,160:3,512:1' }}
+      MAX_WALL: ${{ inputs.max_wall_seconds || '420' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare long SPH orbits against reference
+        shell: bash
+        run: node validate-orbits.cjs --cases="$CASES" --max-wall-seconds="$MAX_WALL" | tee astra-orbits.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-long-orbits
+          path: astra-orbits.jsonl
