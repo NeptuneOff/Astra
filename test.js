@@ -874,3 +874,17 @@ for(const n of [256,1024,4096])for(const offset of [0,1e8]){
  }
 }
 }
+
+{
+// Reuse internal buffers without changing pair order or exposing mutable diagnostic data.
+const F=require("./fluid.js"),S=require("./sph-world.js"),q=S.scene("fluidmoon",512);
+q.geometry(.45);const original=q.clusters(true,true),saved=JSON.stringify(original),v=q.verletPool.ids,r=q.verletPool.ref,p=q.clusterPool.parent,k=q.clusterPool.rank;
+q.verlet=null;q.cache=null;q.geometry(.45);const next=q.clusters(true,true);
+check("Verlet reconstruction reuses storage",v===q.verletPool.ids&&r===q.verletPool.ref);
+check("Cluster union-find reuses storage",p===q.clusterPool.parent&&k===q.clusterPool.rank);
+check("Reused diagnostics preserve output exactly",saved===JSON.stringify(next)&&saved===JSON.stringify(original));
+for(const n of [1024,128,512,1024]){
+ const a=S.scene("fluidimpact",n),state=a.snapshot();q.restore(state);q.setGravityMode("js");q.setHydroMode("js");a.setGravityMode("js");a.setHydroMode("js");
+ for(let i=0;i<2;i++){const x=a.step(1e-4),y=q.step(1e-4);check("Reused Verlet and cluster buffers after resize "+n+"/"+i,x===y&&JSON.stringify(a.snapshot())===JSON.stringify(q.snapshot())&&JSON.stringify(a.clusters(true,true))===JSON.stringify(q.clusters(true,true)))}
+}
+}
