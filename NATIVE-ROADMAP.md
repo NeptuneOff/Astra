@@ -1,0 +1,12 @@
+# Native migration inventory
+Reference main: 3ee384077ab721b378f24f050be5abbfefd1b0d6.
+- [x] Bootstrap C++23, Windows/Linux CI run 48082992335.
+- [ ] Float64 SoA geometry: direct density/gravity and momentum fixture implemented; CI pending. Preserve 10-field packet order m,x,y,vx,vy,u,h,rho0,stiffness,material; AU/solar mass/day units. Tree order and hierarchical gravity pending.
+- [ ] fluid.js: cold/thermal EOS, Balsara viscosity, KDK/CFL, hydrostatic initialization, refinement, clusters, energy, fixed simulated-time chemistry (FeS/NiS), nine material IDs.
+- [ ] sph-world.js / sph-session.js: all 13 scenarios, deterministic seed/variation, time budget, JSON compatibility, undo/redo.
+- [ ] sph-app.js / index.html: object placement, mass/radius/composition/velocity, selection, tracking, camera, inspector, settings, diagnostics, PNG.
+- [ ] sph-render.js / sph-surface.js / gravity-grid.js: surface field, sprites, grains, thermal/material colors, interpolation, grid.
+- [ ] chem-lab.html: inventory separate chemical laboratory and port its functionality.
+- [ ] Exact scene fixtures and fixed-duration conservation/convergence; then SIMD, deterministic multicore, Vulkan compute with fallback.
+- [ ] SDL3/Vulkan desktop, Windows/Linux packaging, Steamworks (no publication without authorization).
+No measured native performance gains. No playable build yet.
