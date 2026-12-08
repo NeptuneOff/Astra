@@ -720,3 +720,16 @@ const Grid=require("./gravity-grid.js");let seed=7;const rand=()=>((seed=(Math.i
 const p=new Float64Array(1024*10);for(let i=0;i<1024;i++){p[i*10]=3e-6/1024;p[i*10+1]=(rand()-.5)*.004;p[i*10+2]=(rand()-.5)*.004;p[i*10+6]=1e-6+rand()*1e-5}
 for(const angle of [0,.5,1.3])for(const scale of [2e5,1e6,5e6])for(const eco of [false,true]){const cam={x:.0001,y:-.0002,s:scale,angle},a=Grid.mesh(p,cam,800,600,2,eco,0,false),b=Grid.mesh(p,cam,800,600,2,eco);check("Indexed visual warp exact "+angle+"/"+scale+"/"+eco,a.lines.length===b.lines.length&&a.lines.every((l,j)=>l.length===b.lines[j].length&&l.every((v,i)=>Object.is(v,b.lines[j][i]))))}
 }
+
+{
+// Pair indices are exact integers; keep all geometry and kernel values Float64.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+const f=S.scene("fluidmoon",512),c=f.geometry(.45);
+check("Compact pair cache stores integer IDs and Float64 geometry",c.indices instanceof Uint32Array&&c.neighbours instanceof Float64Array&&c.indices.length===c.count*2&&c.neighbours.length===c.count*4);
+check("Compact pair storage consumes exactly 40 bytes per allocated pair",f.geometryIds.byteLength+f.geometryBuffer.byteLength===f.geometryBuffer.length/4*40);
+let exact=true;for(let i=0;i<c.count;i++){const a=f.p[c.indices[i*2]],b=f.p[c.indices[i*2+1]],k=i*4,dx=a[1]-b[1],dy=a[2]-b[2];if(c.neighbours[k]!==dx||c.neighbours[k+1]!==dy||c.neighbours[k+2]!==Math.sqrt(dx*dx+dy*dy)||c.neighbours[k+3]!==.5*(a[6]+b[6]))exact=false}
+check("Compact cache preserves pair geometry exactly",exact);
+const ids=f.geometryIds;f.drift(1e-8);f.geometry(.45);check("Compact ID storage reused after drift",f.geometryIds===ids);
+const dense=new F.Fluid();for(let i=0;i<800;i++)dense.p.push([1e-12,i*1e-12,0,0,0,0,1e-4,1,1e-5,1]);
+const d=dense.geometry(.45);check("Compact cache overflow retains all pairs via fallback",d.count===800*799/2&&d.neighbours===null&&d.indices===null&&dense.forces([], .45).ax.every(Number.isFinite));
+}
