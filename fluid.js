@@ -125,8 +125,27 @@ function gravity(root,p,ax,ay,theta=.45,columns=null){
 
 function unpack(data){if(!(data instanceof Float64Array)||data.length%10||data.length/10>MAX)throw Error("Buffer SPH invalide");const p=[];for(let i=0;i<data.length;i+=10)p.push(Array.from(data.subarray(i,i+10)));return {p}}
 class Fluid{
-constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map();this.treePool={};this.hydroMode='auto';this.hydroBackend='js';this.hydroTrials=new Map();this.hydroKernel=null;this.hydroUnavailable=false}
+constructor(){this.p=[];this.cache=null;this.verlet=null;this.neighbourBuilds=0;this.neighbourReuses=0;this.geometryBuffer=null;this.geometryIds=null;this.kernelBuffer=null;this.scratchBuffers=new Map();this.treePool={};this.hydroMode='auto';this.hydroBackend='js';this.hydroTrials=new Map();this.hydroKernel=null;this.hydroUnavailable=false;this.gravityMode='auto';this.gravityBackend='js';this.gravityTrials=new Map();this.gravityKernel=null;this.gravityUnavailable=false}
 setHydroMode(mode){if(!['auto','js','wasm','scalar'].includes(mode))throw Error('Invalid hydro backend');this.hydroMode=mode;this.hydroTrials.clear();if(mode==='js')this.hydroKernel=null;return this}
+setGravityMode(mode){if(!['auto','js','wasm'].includes(mode))throw Error('Invalid gravity backend');this.gravityMode=mode;this.gravityTrials.clear();if(mode==='js')this.gravityKernel=null;return this}
+evaluateGravity(c,theta,ax,ay){
+ const js=()=>gravity(c.root,this.p,ax,ay,theta,c.columns);this.gravityBackend='js';
+ const n=this.p.length,forced=this.gravityMode==='wasm';
+ if(!c.root||!K?.createGravity||this.gravityUnavailable||(!forced&&(this.gravityMode!=='auto'||n<512||typeof performance==='undefined')))return js();
+ const key=theta+':'+Math.floor(Math.log2(n)),trial=this.gravityTrials.get(key)||{runs:0,js:[],wasm:[],choice:null};
+ const compiled=(a,b,commit)=>{this.gravityKernel||=K.createGravity();return this.gravityKernel.run(c.root,c.columns,a,b,G,theta,commit)};
+ if(forced||trial.choice==='wasm'){try{const result=compiled(ax,ay,true);this.gravityBackend='wasm';return result}catch(e){this.gravityUnavailable=true;this.gravityKernel=null;return js()}}
+ if(trial.choice==='js')return js();
+ const a=ax.slice(),b=ay.slice(),start=performance.now(),reference=js(),jsMs=performance.now()-start;
+ try{const t=performance.now(),candidate=compiled(a,b,false),wasmMs=performance.now()-t;
+  if(!Object.is(reference.E,candidate.E)||reference.exact!==candidate.exact||reference.approx!==candidate.approx||!a.every((v,i)=>Object.is(v,ax[i])&&Object.is(b[i],ay[i])))throw Error('Gravity backend mismatch');
+  if(trial.runs++){trial.js.push(jsMs);trial.wasm.push(wasmMs)}
+  if(trial.js.length>=3){const median=a=>a.slice().sort((x,y)=>x-y)[1];trial.choice=median(trial.js)>0&&median(trial.wasm)<median(trial.js)*.8?'wasm':'js'}
+ }catch(e){this.gravityUnavailable=true;this.gravityKernel=null;trial.choice='js'}
+ if(this.gravityTrials.size>=32&&!this.gravityTrials.has(key))this.gravityTrials.clear();this.gravityTrials.set(key,trial);
+ if(trial.choice==='js'&&![...this.gravityTrials.values()].some(t=>t.choice==='wasm'))this.gravityKernel=null;
+ return reference
+}
 // Geometry-owned Float64 columns: refreshed at every spatial invalidation.
 // Never use them for a different particle subset or after drift.
 gravityColumns(){const p=this.p,n=p.length,m=this.scratch('gravityMass',n),x=this.scratch('gravityX',n),y=this.scratch('gravityY',n),h=this.scratch('gravityH',n);for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];h[i]=q[6]}return {m,x,y,h}}
@@ -190,7 +209,7 @@ geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
  const neighbours=packed?data.subarray(0,used*4):null,indices=packed?ids.subarray(0,used*2):null,kernels=packed?(this.kernelBuffer?.length>=count*2?this.kernelBuffer:this.kernelBuffer=new Float64Array(Math.max(count*2,Math.ceil(count*2*1.25)))).subarray(0,count*2):null;
  if(neighbours)for(let k=0,j=0;k<neighbours.length;k+=4,j+=2){const r=neighbours[k+2],h=neighbours[k+3];kernels[j]=r?grad(r,h)/r:0;kernels[j+1]=h/(r*r+.01*h*h)}
  this.cache={p,root,rho,neighbours,indices,kernels,count,columns:this.gravityColumns(),grav:new Map()}
- }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=gravity(c.root,p,ax,ay,theta,c.columns);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
+ }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=this.evaluateGravity(c,theta,ax,ay);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 // Balsara limiter: artificial viscosity acts on compression, not orbital shear.
 shearLimiter(c,signal=null,sound=null,internal=false){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho;
  const visit=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0)=>{if(!r)return;const a=p[i],b=p[j],vx=b[3]-a[3],vy=b[4]-a[4],d=(vx*dx+vy*dy)*g,z=(vy*dx-vx*dy)*g;div[i]+=b[0]*d;div[j]+=a[0]*d;curl[i]+=b[0]*z;curl[j]+=a[0]*z;if(signal){const s=.5*(sound[i]+sound[j])+1.5*Math.max(0,(vx*dx+vy*dy)/r);signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)}};
