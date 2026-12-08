@@ -1,0 +1,47 @@
+name: Maximum capacity physics validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/capacity-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        particles: [32768, 65536]
+        scene: [impact, moon, tide]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      N: ${{ matrix.particles }}
+      SCENE: ${{ matrix.scene }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fixed-time maximum capacity throughput and conservation
+        shell: bash
+        run: |
+          set -o pipefail
+          node bench-sph.cjs --baseline=d2d272e8d89a2c2184dc4ceb62533e72d76889f8 --sizes="$N" --scenes="$SCENE" --seconds=10 --runs=2 --require-exact | tee astra-capacity.jsonl
+      - name: Verify exact trajectories independently of timing
+        shell: bash
+        run: |
+          set -o pipefail
+          node bench-sph.cjs --baseline=d2d272e8d89a2c2184dc4ceb62533e72d76889f8 --sizes="$N" --scenes="$SCENE" --seconds=10 --runs=1 --trace-exact | tee astra-capacity-trace.jsonl
+      - name: Assert actual population and completeness
+        shell: bash
+        run: |
+          node -e 'const fs=require("fs"); for(const name of ["astra-capacity.jsonl","astra-capacity-trace.jsonl"]){const rows=fs.readFileSync(name,"utf8").trim().split("\n").map(JSON.parse).filter(q=>q.scene);if(rows.length!==1||rows[0].actualParticles!==Number(process.env.N)||!rows[0].allComplete||!rows[0].allExact||(name.includes("trace")&&!rows[0].allTraceExact))throw Error("Capacity validation incomplete: "+name)}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-capacity-${{ matrix.particles }}-${{ matrix.scene }}
+          path: astra-capacity*.jsonl
+          if-no-files-found: ignore
