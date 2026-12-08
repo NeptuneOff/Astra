@@ -1,0 +1,47 @@
+name: Experimental quadrupole verification
+on:
+  pull_request:
+    paths:
+      - 'sph-quadrupole.cjs'
+      - 'test-quadrupole.cjs'
+      - 'diagnose-quadrupole.cjs'
+      - '.github/workflows/quadrupole-prototype.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node test-quadrupole.cjs
+  orbit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: quad
+            theta: '0.45'
+          - mode: mono
+            theta: '0.2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Experimental full-orbit diagnostic
+        shell: bash
+        env:
+          MODE: ${{ matrix.mode }}
+          THETA: ${{ matrix.theta }}
+        run: node diagnose-quadrupole.cjs --mode="$MODE" --theta="$THETA" --scale=1 --orbits=1 --max-wall=420 | tee astra-quadrupole.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-quadrupole-${{ matrix.mode }}
+          path: astra-quadrupole.jsonl
