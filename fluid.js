@@ -150,9 +150,8 @@ setGravityMode(mode){if(!['auto','js','wasm'].includes(mode))throw Error('Invali
 evaluateGravity(c,theta,ax,ay){
  const js=()=>gravity(c.root,this.p,ax,ay,theta,c.columns);this.gravityBackend='js';
  const n=this.p.length,forced=this.gravityMode==='wasm';
- // The shipped gravity binary has uint32 interaction counters. At larger
- // experimental populations, its worst-case pair count can overflow.
- if(n>65536||!c.root||!K?.createGravity||this.gravityUnavailable||(!forced&&(this.gravityMode!=='auto'||n<512||typeof performance==='undefined')))return js();
+ // The shipped gravity binary now uses uint64 interaction counters.
+ if(!c.root||!K?.createGravity||this.gravityUnavailable||(!forced&&(this.gravityMode!=='auto'||n<512||typeof performance==='undefined')))return js();
  const key=theta+':'+Math.floor(Math.log2(n)),trial=this.gravityTrials.get(key)||{runs:0,js:[],wasm:[],choice:null};
  const compiled=(a,b,commit)=>{this.gravityKernel||=K.createGravity();return this.gravityKernel.run(c.root,c.columns,a,b,G,theta,commit)};
  if(forced||trial.choice==='wasm'){try{const result=compiled(ax,ay,true);this.gravityBackend='wasm';return result}catch(e){this.gravityUnavailable=true;this.gravityKernel=null;return js()}}

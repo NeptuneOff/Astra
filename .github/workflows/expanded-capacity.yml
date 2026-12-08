@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'validate-expanded-capacity.cjs'
+      - 'tools/sph-gravity.c'
+      - 'tools/verify-gravity-binary.cjs'
+      - 'sph-kernels.js'
       - '.github/workflows/expanded-capacity.yml'
   workflow_dispatch:
 permissions:
@@ -24,6 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node tools/verify-gravity-binary.cjs
       - name: Experimental capacity and exact trajectory gate
         shell: bash
         run: |
