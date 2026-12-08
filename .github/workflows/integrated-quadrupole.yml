@@ -1,0 +1,31 @@
+name: Integrated quadrupole model validation
+on:
+  pull_request:
+    paths:
+      - 'test-integrated-quadrupole.cjs'
+      - '.github/workflows/integrated-quadrupole.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile strict Float64 quadrupole
+        shell: bash
+        run: |
+          if ! command -v clang || ! command -v wasm-ld; then sudo apt-get update && sudo apt-get install -y clang lld; fi
+          clang --target=wasm32 -O3 -ffp-contract=off -fno-fast-math -fno-math-errno -nostdlib -Wl,--no-entry -Wl,-z,stack-size=131072 -Wl,--export=quadrupole_flat -Wl,--export=__heap_base -Wl,--export-memory -Wl,--strip-all -o sph-quadrupole.wasm tools/sph-quadrupole.c
+      - name: Validate full experimental model and orbit
+        shell: bash
+        run: node test-integrated-quadrupole.cjs | tee astra-integrated-quadrupole.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-integrated-quadrupole
+          path: astra-integrated-quadrupole.jsonl
