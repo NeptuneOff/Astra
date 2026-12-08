@@ -937,3 +937,16 @@ for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(co
  }
 }
 }
+
+{
+// Velocity columns must refresh even when the spatial cache remains valid.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"]){
+ const f=S.scene(scene,257,{seed:7,variation:.35}).setGravityMode("js").setHydroMode("js"),g=new F.Fluid().setGravityMode("js").setHydroMode("wasm");
+ g.restore(f.snapshot());const v=f.velocityColumns(),buffer=v.vx.buffer,cache=f.geometry(.45);
+ for(let i=0;i<3;i++){f.kick([],1e-8);g.kick([],1e-8);const next=f.velocityColumns(),a=f.forces(),b=g.forces();
+ check("Dynamic SoA refreshes velocities without rebuilding geometry "+scene+"/"+i,next.vx.buffer===buffer&&f.geometry(.45)===cache&&f.p.every((p,k)=>p[3]===next.vx[k]&&p[4]===next.vy[k]&&p[8]===next.cs[k]));
+ check("Dynamic SoA JS equals compiled hydrodynamics "+scene+"/"+i,g.hydroBackend==="wasm-simd"&&a.ax.every((v,j)=>Object.is(v,b.ax[j])&&Object.is(a.ay[j],b.ay[j])&&Object.is(a.du[j],b.du[j])));
+ }
+}
+}

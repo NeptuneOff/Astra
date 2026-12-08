@@ -167,6 +167,8 @@ evaluateGravity(c,theta,ax,ay){
 // Geometry-owned Float64 columns: refreshed at every spatial invalidation.
 // Never use them for a different particle subset or after drift.
 gravityColumns(){const p=this.p,n=p.length,m=this.scratch('gravityMass',n),x=this.scratch('gravityX',n),y=this.scratch('gravityY',n),h=this.scratch('gravityH',n);for(let i=0;i<n;i++){const q=p[i];m[i]=q[0];x[i]=q[1];y[i]=q[2];h[i]=q[6]}return {m,x,y,h}}
+// Dynamic columns are refreshed once per force evaluation, not once per spatial epoch.
+velocityColumns(){const p=this.p,n=p.length,vx=this.scratch('velocityX',n),vy=this.scratch('velocityY',n),cs=this.scratch('velocityCS2',n);for(let i=0;i<n;i++){const q=p[i];vx[i]=q[3];vy[i]=q[4];cs[i]=q[8]}return {vx,vy,cs}}
 // Scratch arrays never escape through the public force/limiter results.
 scratch(name,n,zero=false){let a=this.scratchBuffers.get(name);if(!a||a.length<n){a=new Float64Array(Math.min(MAX,Math.max(n,64,(a?.length||0)*2)));this.scratchBuffers.set(name,a)}if(zero)a.fill(0,0,n);return a.length===n?a:a.subarray(0,n)}
 clear(){this.p=[];this.cache=null;this.verlet=null}
@@ -229,8 +231,8 @@ geometry(theta){const p=this.p,n=p.length;if(!this.cache||this.cache.p!==p){
  this.cache={p,root,rho,neighbours,indices,kernels,count,columns,grav:new Map()}
  }const c=this.cache;if(!c.grav.has(theta)){const ax=new Float64Array(n),ay=new Float64Array(n),stats=this.evaluateGravity(c,theta,ax,ay);c.grav.clear();c.grav.set(theta,{ax,ay,stats})}return c}
 // Balsara limiter: artificial viscosity acts on compression, not orbital shear.
-shearLimiter(c,signal=null,sound=null,internal=false){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho;
- const visit=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0)=>{if(!r)return;const a=p[i],b=p[j],vx=b[3]-a[3],vy=b[4]-a[4],d=(vx*dx+vy*dy)*g,z=(vy*dx-vx*dy)*g;div[i]+=b[0]*d;div[j]+=a[0]*d;curl[i]+=b[0]*z;curl[j]+=a[0]*z;if(signal){const s=.5*(sound[i]+sound[j])+1.5*Math.max(0,(vx*dx+vy*dy)/r);signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)}};
+shearLimiter(c,signal=null,sound=null,internal=false,velocity=null){const p=this.p,n=p.length,div=this.scratch('div',n,true),curl=this.scratch('curl',n,true),f=internal?this.scratch('stepLimiter',n):new Float64Array(n),rho=c.rho,M=c.columns.m,{vx:VX,vy:VY}=velocity||this.velocityColumns();
+ const visit=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0)=>{if(!r)return;const vx=VX[j]-VX[i],vy=VY[j]-VY[i],d=(vx*dx+vy*dy)*g,z=(vy*dx-vx*dy)*g;div[i]+=M[j]*d;div[j]+=M[i]*d;curl[i]+=M[j]*z;curl[j]+=M[i]*z;if(signal){const s=.5*(sound[i]+sound[j])+1.5*Math.max(0,(vx*dx+vy*dy)/r);signal[i]=Math.max(signal[i],s);signal[j]=Math.max(signal[j],s)}};
  const jsPairs=()=>{if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)visit(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j])}else pairs(c.root,p,visit);};
  this.shearBackend='js';
  const forced=this.hydroMode==='wasm'||this.hydroMode==='scalar',baseKey=Math.floor(Math.log2(n||1))+':'+Math.floor(Math.log2(c.count||1)),key=baseKey+':'+Number(!!signal);
@@ -252,11 +254,12 @@ shearLimiter(c,signal=null,sound=null,internal=false){const p=this.p,n=p.length,
   }
  }else jsPairs();
  for(let i=0;i<n;i++){const a=p[i],d=Math.abs(div[i]),z=Math.abs(curl[i]);f[i]=d/(d+z+1e-4*rho[i]*(sound?sound[i]:Math.sqrt(a[8]+thermalSound2(a)))/a[6])}return f}
-forces(bodies=[],theta=this.p.length<=256?0:.45,precomputedLimiter=null,internal=false){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=internal?this.scratch('stepAx',n):g0.ax.slice(),ay=internal?this.scratch('stepAy',n):g0.ay.slice(),du=internal?this.scratch('stepDu',n,true):new Float64Array(n),pressure=this.scratch('pressure',n),thermalPressure=this.scratch('thermalPressure',n),thermalSound=this.scratch('thermalSound',n),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count,neighbourBuilds:this.neighbourBuilds,neighbourReuses:this.neighbourReuses};
+forces(bodies=[],theta=this.p.length<=256?0:.45,precomputedLimiter=null,internal=false,velocity=null){const p=this.p,n=p.length,c=this.geometry(theta),{root,rho}=c,g0=c.grav.get(theta),ax=internal?this.scratch('stepAx',n):g0.ax.slice(),ay=internal?this.scratch('stepAy',n):g0.ay.slice(),du=internal?this.scratch('stepDu',n,true):new Float64Array(n),pressure=this.scratch('pressure',n),thermalPressure=this.scratch('thermalPressure',n),thermalSound=this.scratch('thermalSound',n),ba=bodies.map(()=>({x:0,y:0})),stats={...g0.stats,neighbours:c.count,neighbourBuilds:this.neighbourBuilds,neighbourReuses:this.neighbourReuses};
 if(internal){ax.set(g0.ax);ay.set(g0.ay)}
 for(let i=0;i<n;i++){const q=p[i],inv=1/rho[i];thermalSound[i]=thermalSound2(q);thermalPressure[i]=thermalCoeff(q[9])*q[5]*inv;pressure[i]=q[8]*Math.max(0,rho[i]-q[7])*inv*inv+thermalPressure[i]}
-const limiter=precomputedLimiter||this.shearLimiter(c,null,null,internal);
-const hydroPair=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0,muf=h/(r*r+.01*h*h))=>{if(!r)return;const a=p[i],b=p[j],vx=a[3]-b[3],vy=a[4]-b[4],dot=vx*dx+vy*dy,mu=dot*muf,vis=dot<0?(-Math.sqrt(Math.max(a[8],b[8])+Math.max(thermalSound[i],thermalSound[j]))*mu+2*mu*mu)/((rho[i]+rho[j])/2)*.5*(limiter[i]+limiter[j]):0,f=-(pressure[i]+pressure[j]+vis)*g,thermal=-(thermalPressure[i]+thermalPressure[j]+vis)*g,work=-.5*thermal*dot;du[i]+=b[0]*work;du[j]+=a[0]*work;ax[i]+=b[0]*f*dx;ay[i]+=b[0]*f*dy;ax[j]-=a[0]*f*dx;ay[j]-=a[0]*f*dy};const jsHydro=()=>{if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)hydroPair(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j],c.kernels[j+1])}else pairs(root,p,hydroPair);};
+const v=velocity||this.velocityColumns(),{vx:VX,vy:VY,cs:CS}=v,M=c.columns.m;
+const limiter=precomputedLimiter||this.shearLimiter(c,null,null,internal,v);
+const hydroPair=(i,j,dx,dy,r,h,g=r?grad(r,h)/r:0,muf=h/(r*r+.01*h*h))=>{if(!r)return;const vx=VX[i]-VX[j],vy=VY[i]-VY[j],dot=vx*dx+vy*dy,mu=dot*muf,vis=dot<0?(-Math.sqrt(Math.max(CS[i],CS[j])+Math.max(thermalSound[i],thermalSound[j]))*mu+2*mu*mu)/((rho[i]+rho[j])/2)*.5*(limiter[i]+limiter[j]):0,f=-(pressure[i]+pressure[j]+vis)*g,thermal=-(thermalPressure[i]+thermalPressure[j]+vis)*g,work=-.5*thermal*dot;du[i]+=M[j]*work;du[j]+=M[i]*work;ax[i]+=M[j]*f*dx;ay[i]+=M[j]*f*dy;ax[j]-=M[i]*f*dx;ay[j]-=M[i]*f*dy};const jsHydro=()=>{if(c.neighbours){const q=c.neighbours;for(let k=0,j=0;k<q.length;k+=4,j+=2)hydroPair(c.indices[j],c.indices[j+1],q[k],q[k+1],q[k+2],q[k+3],c.kernels[j],c.kernels[j+1])}else pairs(root,p,hydroPair);};
 this.hydroBackend='js';
 const forced=this.hydroMode==='wasm'||this.hydroMode==='scalar',eligible=c.neighbours&&K?.createHydro&&!this.hydroUnavailable&&(forced||(this.hydroMode==='auto'&&n>=2048&&c.count>=8192&&typeof performance!=='undefined'));
 if(eligible){
@@ -279,7 +282,7 @@ if(eligible){
  }
 }else jsHydro();
 for(let i=0;i<n;i++){const a=p[i];for(let j=0;j<bodies.length;j++){const b=bodies[j],dx=b.x-a[1],dy=b.y-a[2],soft=Math.max(b.r,a[6]*.4),f=G/Math.pow(dx*dx+dy*dy+soft*soft,1.5);ax[i]+=b.m*f*dx;ay[i]+=b.m*f*dy;ba[j].x-=a[0]*f*dx;ba[j].y-=a[0]*f*dy}}this.stats=stats;return {ax,ay,du,rho,ba,stats}}
-limit(bodies,max,prepare=false,internal=false){let h=max;if(!this.p.length)return h;const p=this.p,c=this.geometry(p.length<=256?0:.45),signal=this.scratch('signal',p.length),sound=this.scratch('sound',p.length),theta=p.length<=256?0:.45;for(let i=0;i<p.length;i++)signal[i]=sound[i]=Math.sqrt(p[i][8]+thermalSound2(p[i]));const limiter=this.shearLimiter(c,signal,sound,internal),g=this.forces(bodies,theta,limiter,internal);if(prepare)this.preparedForces=g;
+limit(bodies,max,prepare=false,internal=false){let h=max;if(!this.p.length)return h;const p=this.p,c=this.geometry(p.length<=256?0:.45),signal=this.scratch('signal',p.length),sound=this.scratch('sound',p.length),theta=p.length<=256?0:.45;for(let i=0;i<p.length;i++)signal[i]=sound[i]=Math.sqrt(p[i][8]+thermalSound2(p[i]));const v=this.velocityColumns(),limiter=this.shearLimiter(c,signal,sound,internal,v),g=this.forces(bodies,theta,limiter,internal,v);if(prepare)this.preparedForces=g;
  for(let i=0;i<p.length;i++){const q=p[i];h=Math.min(h,.12*q[6]/Math.max(signal[i],1e-30),.12*Math.sqrt(q[6]/Math.max(1e-30,Math.hypot(g.ax[i],g.ay[i]))));for(const b of bodies){const r=Math.max(b.r,q[6],Math.hypot(b.x-q[1],b.y-q[2])),v=Math.hypot(b.vx-q[3],b.vy-q[4]);h=Math.min(h,.06*Math.sqrt(r**3/(G*b.m)),v?.08*r/v:Infinity)}}return h}
 
 kick(bodies,dt,limiter=null,prepared=null,internal=false){if(!this.p.length)return;const f=prepared||this.forces(bodies,undefined,limiter,internal);for(let i=0;i<this.p.length;i++){const p=this.p[i];p[3]+=f.ax[i]*dt;p[4]+=f.ay[i]*dt;p[5]=Math.max(0,p[5]+f.du[i]*dt)}for(let i=0;i<bodies.length;i++){bodies[i].vx+=f.ba[i].x*dt;bodies[i].vy+=f.ba[i].y*dt}}
