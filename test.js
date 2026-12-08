@@ -925,3 +925,15 @@ for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(co
  }
 }
 }
+
+{
+// Pair traversal uses contiguous positions and lengths without changing order.
+const F=require("./fluid.js"),S=require("./sph-world.js");
+for(const scene of ["fluidimpact","fluidmoon","fluidtide","fluidsulfide"])for(const n of [128,257,1024]){
+ const f=S.scene(scene,n,{seed:7,variation:.35}),cols=f.gravityColumns(),root=F.tree(f.p,null,cols);
+ for(const padding of [1,1.2,2]){
+  const a=[],b=[];F.pairs(root,f.p,(...q)=>a.push(q),padding);F.pairs(root,f.p,(...q)=>b.push(q),padding,{columns:cols});
+  check("SoA exact ordered neighbor traversal "+scene+"/"+n+"/"+padding,a.length===b.length&&a.every((q,i)=>q.every((v,j)=>Object.is(v,b[i][j]))));
+ }
+}
+}
