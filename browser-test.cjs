@@ -3,6 +3,25 @@ const {chromium}=require("playwright"),{spawn}=require("node:child_process"),ass
 (async()=>{const server=spawn(process.execPath,["-e",`const http=require('node:http'),fs=require('node:fs'),path=require('node:path');http.createServer((req,res)=>{const u=new URL(req.url,'http://localhost'),f=path.resolve(u.pathname==='/'?'index.html':u.pathname.slice(1));if(!f.startsWith(process.cwd()+path.sep)){res.writeHead(403);return res.end()}fs.readFile(f,(e,b)=>{if(e){res.writeHead(404);return res.end()}res.setHeader('Content-Type',f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'application/javascript; charset=utf-8');res.end(b)})}).listen(8174,'127.0.0.1')`],{stdio:"inherit"});let browser;
 try{for(let i=0;i<60;i++){try{await fetch("http://127.0.0.1:8174");break}catch{await new Promise(r=>setTimeout(r,100))}}
 browser=await chromium.launch({headless:true,args:["--no-sandbox"]});const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];page.on("pageerror",e=>errors.push(String(e)));await page.goto("http://127.0.0.1:8174");await page.waitForFunction(()=>document.querySelector("#bootStatus").hidden);await page.waitForFunction(()=>document.querySelector("#dockCount").textContent.includes("024"));assert.match(await page.locator("#engine").textContent(),/WORKER/);
+// Isolate opt-in expanded browser worker and save storage. Normal boot stays unchanged.
+assert.equal(await page.evaluate(()=>window.AstraFluid.MAX),65536);
+assert.equal(await page.locator('#resolution option[value="131072"]').count(),0);
+const expandedPage=await browser.newPage({viewport:{width:1200,height:800}});try{
+ await expandedPage.goto("http://127.0.0.1:8174/?experimentalCapacity=1");await expandedPage.waitForFunction(()=>document.querySelector("#bootStatus").hidden);
+ assert.equal(await expandedPage.evaluate(()=>window.AstraFluid.MAX),131072);assert.equal(await expandedPage.locator('#resolution option[value="131072"]').count(),1);
+ const result=await expandedPage.evaluate(async()=>{
+  const F=window.AstraFluid,E=window.AstraEncounter,W=window.AstraSPHWorld,n=131072,worker=new Worker("sph-worker.js?v=0460&experimentalCapacity=1");
+  let id=0;function call(type,params){return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error("expanded worker timeout")),120000);worker.onmessage=e=>{if(e.data.id!==id)return;clearTimeout(timeout);e.data.ok===false?reject(Error(e.data.error)):resolve(e.data)};worker.onerror=e=>{clearTimeout(timeout);reject(Error(e.message))};worker.postMessage({id:++id,type,backend:"gpu",...params})})}
+  try{
+   const a=await call("scene",{scene:"fluidmoon",count:n,options:{seed:7,variation:.35}});
+   const b=await call("advance",{seconds:.01,budget:1});
+   const packed=b.particles,restore=F.unpack(packed),validated=W.validate({version:3,t:b.t,fluid:restore,scene:"fluidmoon",seed:7,variation:.35});
+   const c=await call("restore",{snapshot:validated});
+   return {initial:a.particles.length/10,advanced:packed.length/10,restored:c.particles.length/10,finite:packed.every(Number.isFinite),sameRestore:packed.every((v,i)=>Object.is(v,c.particles[i])),backend:b.backend,advancedTime:b.t>a.t,encounter:E.setup({count:n}).n1+E.setup({count:n}).n2}
+  }finally{worker.terminate()}
+ });
+ console.log("Expanded browser worker:",JSON.stringify(result));assert.deepEqual(result,{initial:131072,advanced:131072,restored:131072,finite:true,sameRestore:true,backend:"cpu",advancedTime:true,encounter:131072});
+}finally{await expandedPage.close()}
 const wasmHydro=await page.evaluate(()=>{const F=window.AstraFluid,W=window.AstraSPHWorld,state=W.scene("fluidimpact",257,{seed:7,variation:.35}).snapshot(),a=new F.Fluid().setHydroMode("js"),b=new F.Fluid().setHydroMode("wasm");a.restore(state);b.restore(state);const dt=a.step(1e-4),db=b.step(1e-4);return {exact:dt===db&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()),backend:b.hydroBackend}});assert.ok(wasmHydro.exact&&wasmHydro.backend==="wasm-simd",JSON.stringify(wasmHydro));console.log("WebAssembly Float64 browser hydro:",JSON.stringify(wasmHydro));
 const wasmGravity=await page.evaluate(()=>{const F=window.AstraFluid,W=window.AstraSPHWorld,state=W.scene("fluidimpact",257,{seed:7,variation:.35}).snapshot(),a=new F.Fluid().setHydroMode("js").setGravityMode("js"),b=new F.Fluid().setHydroMode("js").setGravityMode("wasm");a.restore(state);b.restore(state);const dt=a.step(1e-4),db=b.step(1e-4);return {exact:dt===db&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()),backend:b.gravityBackend}});assert.ok(wasmGravity.exact&&wasmGravity.backend==="wasm",JSON.stringify(wasmGravity));console.log("WebAssembly Float64 browser gravity:",JSON.stringify(wasmGravity));
 const visualMotion=await page.evaluate(()=>{const state=x=>new Float64Array([1,x,0,0,0,0,.1,1,1,0]),a=state(0),b=state(10),m=new window.AstraParticleMotion();m.push(a,a,0,false);m.push(a,b,50,true);const q=m.sample(70,b);return {alpha:q.alpha,x:q.from[0]+(b[1]-q.from[0])*q.alpha,physical:b[1]}});assert.deepEqual(visualMotion,{alpha:.5,x:5,physical:10});

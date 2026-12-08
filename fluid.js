@@ -310,4 +310,4 @@ energyComponents(bodies=[]){if(!this.p.length)return {total:0,gravity:0,kinetic:
 return {Fluid,validate,unpack,MAX,W,grad,tree,pairs,gravity,thermalCoeff,thermalSound2,materials,chemistryRules,chemistryTemperature,chemistryInventory,react}
 }
 if(typeof module!=="undefined"){const P=require("./physics.js"),K=require("./sph-kernels.js");module.exports=createFluid(P,K);module.exports.createExperimentalFluid=()=>createFluid(P,K,131072)}
-if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics,window.AstraSPHKernels);
+if(typeof window!=="undefined")window.AstraFluid=createFluid(window.AstraPhysics,window.AstraSPHKernels,(typeof location!=="undefined"&&new URLSearchParams(location.search).get("experimentalCapacity")==="1"?131072:65536));

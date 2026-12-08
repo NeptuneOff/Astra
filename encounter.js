@@ -20,4 +20,4 @@ function createEncounter(P,maxCount=65536){
  return {setup}
 }
 if(typeof module!=="undefined"){const P=require("./physics.js");module.exports=createEncounter(P);module.exports.createExperimentalEncounter=()=>createEncounter(P,131072)}
-if(typeof window!=="undefined")window.AstraEncounter=createEncounter(window.AstraPhysics);
+if(typeof window!=="undefined")window.AstraEncounter=createEncounter(window.AstraPhysics,(typeof location!=="undefined"&&new URLSearchParams(location.search).get("experimentalCapacity")==="1"?131072:65536));
