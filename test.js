@@ -681,3 +681,13 @@ check("Unequal packet reaction preserves residual and elements",rx.events===1&&u
 
 }
 console.log(count+" total regression tests");
+
+{
+// Exercise hot-loop coefficient cache with mixed materials and nonzero thermal energy.
+const F=require("./fluid.js"),S=require("./sph-world.js"),f=S.scene("fluidsulfide",256);
+const c=f.geometry(0),sound=Float64Array.from(f.p,q=>Math.sqrt(q[8]+F.thermalSound2(q))),a=f.shearLimiter(c),b=f.shearLimiter(c,new Float64Array(sound),sound);
+check("Precomputed sound reproduces shear limiter exactly",a.every((v,i)=>Object.is(v,b[i])));
+const g=f.forces([],0);check("Mixed hot material forces are finite",[g.ax,g.ay,g.du].every(q=>q.every(Number.isFinite)));
+const G=require("./sph-gpu.js");check("GPU compact cell pass is present",G.SHADER.includes("fn activeCoarse()")&&G.SHADER.includes("links[base+1u+k]"));
+}
+console.log(count+" total regression tests including optimization tests");
