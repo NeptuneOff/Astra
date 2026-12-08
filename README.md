@@ -307,3 +307,7 @@ Append `?experimentalCapacity=1` to the game URL to expose the 131,072-particle 
 ### Experimental quadrupole gravity (CPU)
 
 [Open quadrupole mode](https://neptuneoff.github.io/Astra/?v=0461&experimentalGravity=quadrupole). Uses the same symmetric quadrupole force/potential model as the Node prototype, with strict Float64 WebAssembly and same-model JavaScript fallback. GPU physics is disabled in this mode. Experimental saves carry the gravity-model identifier and use isolated storage; switching model requires a fresh scene. Normal monopole mode and legacy saves remain unchanged. This mode is experimental, not a proof of lunar formation or long-term convergence.
+
+### Experimental GPU residency
+
+In Settings, enable **Résidence GPU expérimentale** explicitly. It is off by default and incompatible with quadrupole CPU physics and active chemistry. Compatible batches reuse particle and geometry buffers with bounded checkpoints; statistics show actual uploaded particle data and whether geometry was rebuilt. The CPU fallback, normal GPU mode, and existing capacity limits are unchanged. This option is not a hardware performance or long-duration stability guarantee.
