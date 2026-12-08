@@ -733,3 +733,15 @@ const ids=f.geometryIds;f.drift(1e-8);f.geometry(.45);check("Compact ID storage 
 const dense=new F.Fluid();for(let i=0;i<800;i++)dense.p.push([1e-12,i*1e-12,0,0,0,0,1e-4,1,1e-5,1]);
 const d=dense.geometry(.45);check("Compact cache overflow retains all pairs via fallback",d.count===800*799/2&&d.neighbours===null&&d.indices===null&&dense.forces([], .45).ax.every(Number.isFinite));
 }
+
+{
+// Gravity columns are refreshed on drift and reused across theta changes.
+const F=require("./fluid.js"),S=require("./sph-world.js"),f=S.scene("fluidimpact",512);
+const c=f.geometry(.45),cols=c.columns,buf=cols.x.buffer;
+check("Gravity SoA columns store exact particle attributes",f.p.every((q,i)=>cols.m[i]===q[0]&&cols.x[i]===q[1]&&cols.y[i]===q[2]&&cols.h[i]===q[6]));
+check("Gravity theta switch reuses columns",f.geometry(0).columns===cols);
+f.drift(1e-6);const next=f.geometry(.45).columns;
+check("Gravity SoA storage reused and refreshed after drift",next.x.buffer===buf&&f.p.every((q,i)=>next.x[i]===q[1]&&next.y[i]===q[2]));
+const fresh=new F.Fluid();fresh.restore(f.snapshot());const a=f.forces([],0),b=fresh.forces([],0);
+check("Gravity column refresh matches fresh state exactly",a.ax.every((v,i)=>Object.is(v,b.ax[i])&&Object.is(a.ay[i],b.ay[i])));
+}
