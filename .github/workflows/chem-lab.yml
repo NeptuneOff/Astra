@@ -4,6 +4,7 @@ on:
     paths:
       - 'chem-lab*'
       - 'test-chem-lab.cjs'
+      - 'test-chem-browser.cjs'
       - '.github/workflows/chem-lab.yml'
   workflow_dispatch:
 permissions:
@@ -17,3 +18,12 @@ jobs:
         with:
           node-version: '22'
       - run: node test-chem-lab.cjs
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node test-chem-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astra-chemistry-screenshots
+          path: astra-chemistry-*.png
+          if-no-files-found: ignore

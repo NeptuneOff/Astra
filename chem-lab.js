@@ -43,7 +43,9 @@ function state(c){
  if(h<e2){const f=(h-d)/(w*LV);return {T:TB,C,moles,ice:0,liquid:1-f,vapor:f}}
  return {T:(h-w*(LF+LV))/C,C,moles,ice:0,liquid:0,vapor:1}
 }
-function transfer(a,b,i,n,s){if(!(n>0))return;const H=n*molarH(species[i],s.T,s.ice,s.vapor);a.n[i]-=n;b.n[i]+=n;a.H-=H;b.H+=H}
+function transfer(a,b,i,n,s){if(!(n>0))return;const q=species[i],mobile=.08*s.liquid+s.vapor;
+ // Only mobile water phases leave a cell. Ice does not diffuse as vapor.
+ const H=n*molarH(q,s.T,q.phase==='water'?0:s.ice,q.phase==='water'?s.vapor/Math.max(1e-100,mobile):s.vapor);a.n[i]-=n;b.n[i]+=n;a.H-=H;b.H+=H}
 class Lab{
  constructor(w=96,h=64){if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w*h>16384)throw Error("Grille invalide");this.w=w;this.h=h;this.cells=Array.from({length:w*h},cell);this.time=0;this.events=new Float64Array(reactions.length);this.externalH=0;this.externalAtoms=Object.fromEntries(Object.keys(atoms).map(e=>[e,0]));this.externalMass=0}
  at(x,y){if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=this.w||y>=this.h)throw Error("Cellule hors grille");return this.cells[y*this.w+x]}
