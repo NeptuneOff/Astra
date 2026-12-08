@@ -5,10 +5,11 @@ const args=process.argv.slice(2),ref=args.find(x=>x.startsWith("--baseline="))?.
 const secondsArg=args.find(x=>x.startsWith("--seconds=")),seconds=secondsArg?Number(secondsArg.slice(10)):null,maxSteps=Number(args.find(x=>x.startsWith("--max-steps="))?.slice(12)||10000);
 if((seconds!==null&&(!Number.isFinite(seconds)||seconds<=0))||!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>1000000)throw Error("Invalid fixed-duration benchmark arguments");
 if(sizes.some(n=>!Number.isInteger(n)||n<64||n>65536)||!Number.isInteger(steps)||steps<1||steps>200||!Number.isInteger(runs)||runs<1||runs>20)throw Error("Invalid benchmark arguments");
+const hydro=args.find(x=>x.startsWith('--hydro='))?.slice(8)||'auto';if(!['auto','js','wasm','scalar'].includes(hydro))throw Error('Invalid hydro backend');
 const Baseline=ref?loadBaseline(ref):null,median=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
 function initial(n,scene){const f=new Current.Fluid();if(scene==="impact"){const q=Enc.setup({count:n,speed:15,offset:.55});f.add(q.a,q.n1,.32,null,true);f.add(q.b,q.n2,.3,null,true)}else f.add({m:3e-6,r:6371000/P.AU,x:0,y:0,vx:0,vy:0},n,.32,null,true);return f.snapshot()}
 function simulate(F,snapshot){
- const f=new F.Fluid();f.restore(snapshot);const initialEnergy=f.energy(),mom=f.momentum(),mass0=f.mass(),target=seconds===null?null:seconds/P.DAY;
+ const f=new F.Fluid();if(F===Current&&f.setHydroMode)f.setHydroMode(hydro);f.restore(snapshot);const initialEnergy=f.energy(),mom=f.momentum(),mass0=f.mass(),target=seconds===null?null:seconds/P.DAY;
  let elapsed=0,days=0,peakRss=process.memoryUsage().rss,peakHeap=process.memoryUsage().heapUsed;const timings=[];
  for(let i=0;i<(target===null?steps:maxSteps);i++){
   const remaining=target===null?1e-4:target-days;if(remaining<=1e-12)break;
@@ -19,10 +20,10 @@ function simulate(F,snapshot){
  }
  const end=f.momentum(),ordered=timings.slice().sort((a,b)=>a-b),pct=q=>ordered.length?ordered[Math.max(0,Math.ceil(q*ordered.length)-1)]:null;
  const complete=target===null?timings.length===steps:target-days<=1e-12&&days>0;
- return {ms:timings.length?elapsed/timings.length:null,elapsedMs:elapsed,secondsAdvanced:days*P.DAY,simulatedSecondsPerRealSecond:elapsed>0?days*P.DAY*1000/elapsed:null,completedSteps:timings.length,complete,p95Ms:pct(.95),p99Ms:pct(.99),sampledPeakRssBytes:peakRss,sampledPeakHeapBytes:peakHeap,energyDrift:Math.abs(f.energy()-initialEnergy)/Math.max(1e-100,Math.abs(initialEnergy)),momentumError:Math.hypot(end.x-mom.x,end.y-mom.y),angularMomentumError:Math.abs(end.L-mom.L),mass:f.mass(),massError:Math.abs(f.mass()-mass0),builds:f.neighbourBuilds??null,reuses:f.neighbourReuses??null,state:f.snapshot()}
+ return {ms:timings.length?elapsed/timings.length:null,elapsedMs:elapsed,secondsAdvanced:days*P.DAY,simulatedSecondsPerRealSecond:elapsed>0?days*P.DAY*1000/elapsed:null,completedSteps:timings.length,complete,hydroBackend:f.hydroBackend??'js',p95Ms:pct(.95),p99Ms:pct(.99),sampledPeakRssBytes:peakRss,sampledPeakHeapBytes:peakHeap,energyDrift:Math.abs(f.energy()-initialEnergy)/Math.max(1e-100,Math.abs(initialEnergy)),momentumError:Math.hypot(end.x-mom.x,end.y-mom.y),angularMomentumError:Math.abs(end.L-mom.L),mass:f.mass(),massError:Math.abs(f.mass()-mass0),builds:f.neighbourBuilds??null,reuses:f.neighbourReuses??null,state:f.snapshot()}
 }
 function delta(a,b){let max=0;for(let i=0;i<a.p.length;i++)for(let j=0;j<10;j++)max=Math.max(max,Math.abs(a.p[i][j]-b.p[i][j])/Math.max(1e-20,Math.abs(a.p[i][j]),Math.abs(b.p[i][j])));return max}
-console.log(JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,steps,runs,seconds,maxSteps,baseline:ref||null,memoryNote:"Sampled process-wide RSS/heap, not isolated engine memory"}));
+console.log(JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,steps,runs,seconds,maxSteps,hydro,baseline:ref||null,memoryNote:"Sampled process-wide RSS/heap, not isolated engine memory"}));
 for(const scene of ["isolated","impact"])for(const n of sizes){
  const snapshot=initial(n,scene),old=[],next=[];simulate(Current,snapshot);if(Baseline)simulate(Baseline,snapshot);
  for(let r=0;r<runs;r++){if(Baseline&&r%2===0)old.push(simulate(Baseline,snapshot));next.push(simulate(Current,snapshot));if(Baseline&&r%2!==0)old.push(simulate(Baseline,snapshot))}
