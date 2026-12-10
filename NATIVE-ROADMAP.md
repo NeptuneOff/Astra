@@ -16,3 +16,9 @@ No measured native performance gains. No playable build yet.
 - SPH pressure, thermal closure, Balsara viscosity (934a471); push CI successful, but that run did not compile the new header.
 - Particle-only adaptive CFL/KDK and energy components (ed0dbc2); JS-derived three-particle compression fixture (3b9a250), registered in CTest (78bf90a). CI validation pending.
 - Reference remains O(N²), fixed smoothing lengths, no external bodies, no chemistry, no claim of hydrodynamic long-duration conservation or performance parity. Next gates: verify fixture CI, long-duration energy/convergence, body coupling, chemistry and refinement.
+
+## 2026-12-10: robustness
+- Guard zero denominator in Balsara limiter for stationary pressureless particles (7a72946). Explicitly choose zero viscosity limiter in the degenerate state rather than NaN.
+- Coincident cold-particle regression added to existing hydro CTest (cbc33d8); CI pending for this change.
+- Previous hydro fixture CI: https://github.com/NeptuneOff/Astra/actions/runs/48558896621 (reported successful before this change).
+- Chemistry, long-duration hydro validation, hierarchical gravity and desktop remain open. No performance claim.
