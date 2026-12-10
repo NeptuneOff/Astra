@@ -29,7 +29,8 @@ inline Hydro hydro(const Particles& p){
   sound2[i]=t*(1+t)*u[i];thermal[i]=t*u[i]*inv;
   pressure[i]=k[i]*std::max(0.,rho[i]-rho0[i])*inv*inv+thermal[i];
   double d=std::abs(div[i]),z=std::abs(curl[i]);
-  out.limiter[i]=d/(d+z+1e-4*rho[i]*std::sqrt(k[i]+sound2[i])/h[i]);
+  const double denominator=d+z+1e-4*rho[i]*std::sqrt(k[i]+sound2[i])/h[i];
+  out.limiter[i]=denominator>0?d/denominator:0.;
  }
  pairs([&](auto i,auto j,double dx,double dy,double r2,double hs,double g){
   double dot=(vx[i]-vx[j])*dx+(vy[i]-vy[j])*dy,mu=dot*hs/(r2+.01*hs*hs);
