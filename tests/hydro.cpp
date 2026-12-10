@@ -13,5 +13,8 @@ int main(){
  for(int i=0;i<3;++i)for(int k=0;k<5;++k)if(!close(p.c[k+1][i],expected[i][k])){std::cerr<<i<<" "<<k<<" "<<p.c[k+1][i]<<"\n";return 4;}
  auto d=conserved(p);for(int i=0;i<4;++i)if(std::abs(c[i]-d[i])>1e-20)return 5;
  auto saved=p.c;if(hydro_step(p,1e-13)!=0||p.c!=saved)return 6;
+ Particles cold({{1e-6,0,0,0,0,0,.001,1,0,0},{1e-6,0,0,0,0,0,.001,1,0,0}});
+ auto z=hydro(cold);
+ for(int i=0;i<2;++i)if(z.limiter[i]!=0||z.du[i]!=0||z.geometry.ax[i]!=0||z.geometry.ay[i]!=0)return 7;
  std::cout<<"SPH web fixture passed\n";
 }
