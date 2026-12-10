@@ -10,3 +10,9 @@ Reference main: 3ee384077ab721b378f24f050be5abbfefd1b0d6.
 - [ ] Exact scene fixtures and fixed-duration conservation/convergence; then SIMD, deterministic multicore, Vulkan compute with fallback.
 - [ ] SDL3/Vulkan desktop, Windows/Linux packaging, Steamworks (no publication without authorization).
 No measured native performance gains. No playable build yet.
+
+## 2026-12-10: reference physics
+- Gravity-only KDK and orbital conservation/convergence regression registered in CTest (544fd7c).
+- SPH pressure, thermal closure, Balsara viscosity (934a471); push CI successful, but that run did not compile the new header.
+- Particle-only adaptive CFL/KDK and energy components (ed0dbc2); JS-derived three-particle compression fixture (3b9a250), registered in CTest (78bf90a). CI validation pending.
+- Reference remains O(N²), fixed smoothing lengths, no external bodies, no chemistry, no claim of hydrodynamic long-duration conservation or performance parity. Next gates: verify fixture CI, long-duration energy/convergence, body coupling, chemistry and refinement.
