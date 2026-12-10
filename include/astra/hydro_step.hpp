@@ -1,0 +1,51 @@
+#pragma once
+#include "astra/hydro.hpp"
+#include <utility>
+namespace astra {
+inline double hydro_limit(const Particles& p,const Hydro& f,double max_dt){
+ if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
+ for(std::size_t i=0;i<p.size();++i){
+  const double t=thermal_coeff[static_cast<unsigned>(p.c[9][i])],h=p.c[6][i];
+  const double sound=std::sqrt(p.c[8][i]+t*(1+t)*p.c[5][i]);
+  max_dt=std::min({max_dt,.12*h/std::max(sound,1e-30),.12*std::sqrt(h/std::max(1e-30,std::hypot(f.geometry.ax[i],f.geometry.ay[i])))});
+ }
+ return max_dt;
+}
+inline double hydro_step(Particles& p,double max_dt){
+ if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
+ if(!p.size())return max_dt;
+ auto f=hydro(p);
+ const double dt=hydro_limit(p,f,max_dt);
+ if(!(dt>1e-12))return 0;
+ auto next=p;
+ auto kick=[&](const Hydro& a){
+  for(std::size_t i=0;i<p.size();++i){
+   next.c[3][i]+=.5*dt*a.geometry.ax[i];
+   next.c[4][i]+=.5*dt*a.geometry.ay[i];
+   const double u=next.c[5][i]+.5*dt*a.du[i];
+   if(!std::isfinite(u))throw std::overflow_error("thermal state");
+   next.c[5][i]=std::max(0.,u);
+  }
+ };
+ kick(f);
+ for(std::size_t i=0;i<p.size();++i){
+  next.c[1][i]+=dt*next.c[3][i];next.c[2][i]+=dt*next.c[4][i];
+ }
+ kick(hydro(next));
+ for(unsigned k=1;k<=5;++k)for(double v:next.c[k])
+  if(!std::isfinite(v))throw std::overflow_error("SPH state");
+ p=std::move(next);return dt;
+}
+struct Energy {double gravity=0,kinetic=0,thermal=0,compression=0;
+ double total()const{return gravity+kinetic+thermal+compression;}};
+inline Energy energy_components(const Particles& p){
+ auto g=direct(p);Energy e;e.gravity=g.gravity;
+ for(std::size_t i=0;i<p.size();++i){
+  const double m=p.c[0][i],q=std::max(1.,g.rho[i]/p.c[7][i]);
+  e.kinetic+=.5*m*(p.c[3][i]*p.c[3][i]+p.c[4][i]*p.c[4][i]);
+  e.thermal+=m*p.c[5][i];
+  e.compression+=m*p.c[8][i]*(std::log(q)+1/q-1);
+ }
+ return e;
+}
+}
