@@ -21,7 +21,7 @@ inline constexpr std::array<PhaseMaterial,9> phase_materials{{
  {450,820,450,1811,3134,247000,6090000,true},
  {1000,1000,1000,0,0,0,0,false},
  {2090,4184,1860,273.15,373.15,334000,2256000,true},
- {440,660,450,1728,3186,293000,6440000,true},
+ {440,660,450,1728,3003,298000,6460000,true},
  {710,710,710,0,0,0,0,false},
  {710,710,710,0,0,0,0,false},
  {730,730,730,0,0,0,0,false},
@@ -89,20 +89,24 @@ inline void phase_pair_relax(double& ui,double& uj,double mi,double mj,
               tj=model_temperature(uj,j,ThermalModel::absolute_phase);
  if(ti==tj)return;
  if(ti<tj){phase_pair_relax(uj,ui,mj,mi,j,i,fraction);return;}
- const double scale=std::max(mi,mj),a=mi/scale,b=mj/scale;
- // Transfer parametrized as a decrease in hot specific energy. Bound
- // the cold increase to avoid evaluating an unrepresentable state.
- double lo=0,hi=ui;
+ // Parameterize the exchange using the smaller mass to keep the bracket
+ // well scaled for extreme mass ratios.
+ const bool hot_smaller=mi<=mj;
+ const double ratio=hot_smaller?mi/mj:mj/mi;
+ const double cap=std::max(0.,phase_energy_interval(ti,j).high-uj);
+ if(!std::isfinite(cap))throw std::overflow_error("phase conduction target");
+ double lo=0,hi=hot_smaller?(ratio>0?std::min(ui,cap/ratio):ui):
+                          (ratio>0?std::min(cap,ui/ratio):cap);
+ auto hot=[&](double q){return std::max(0.,ui-(hot_smaller?q:q*ratio));};
+ auto cold=[&](double q){return uj+(hot_smaller?q*ratio:q);};
  for(int k=0;k<64;++k){
   const double mid=lo+(hi-lo)*.5;
   if(mid==lo||mid==hi)break;
-  const double cold=uj+(mid*a)/b;
-  if(!std::isfinite(cold)||phase_state(ui-mid,i).kelvin<=phase_state(cold,j).kelvin)hi=mid;
+  if(phase_state(hot(mid),i).kelvin<=phase_state(cold(mid),j).kelvin)hi=mid;
   else lo=mid;
  }
- const double transfer=lo*fraction;
- const double cold=uj+(transfer*a)/b;
- if(!std::isfinite(cold))throw std::overflow_error("phase conduction");
- ui-=transfer;uj=cold;
+ const double q=lo*fraction,unew=hot(q),vnew=cold(q);
+ if(!std::isfinite(unew)||!std::isfinite(vnew))throw std::overflow_error("phase conduction");
+ ui=unew;uj=vnew;
 }
 }
