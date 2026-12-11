@@ -4,11 +4,11 @@ using namespace astra;
 int main(){
  Particles p({{2e-6,-.00004,0,.001,.001,1e-8,.00005,.1,.001,0},{1e-6,.00004,0,-.002,-.002,2e-8,.00006,.1,.002,1},{3e-7,0,.0001,.001,0,0,.00003,.1,.001,5}});
  auto close=[](double a,double b){return std::isfinite(a)&&std::abs(a-b)<=1e-10*std::max(std::abs(b),1e-15);};
- auto f=hydro(p);auto e=energy_components(p);auto c=conserved(p);
+ auto f=hydro(p,ThermalWork::shared_legacy);auto e=energy_components(p);auto c=conserved(p);
  const double ax[]={-10.52385510454435,21.05048436470134,-.009247185375469154},ay[]={.0068766489085723,.006817908785542734,-.06857068867562445},du[]={.00017972825927174593,.00035945651854349186,0};
  for(int i=0;i<3;++i)if(!close(f.geometry.ax[i],ax[i])||!close(f.geometry.ay[i],ay[i])||!close(f.du[i],du[i]))return 1;
  if(!close(e.total(),2.8794503043636286e-8)||!close(e.compression,2.879788960574471e-8))return 2;
- if(!close(hydro_step(p,.01),.00011384199576606166))return 3;
+ if(!close(hydro_step(p,.01,0,ThermalWork::shared_legacy),.00011384199576606166))return 3;
  const double expected[3][5]={{-.00003995435258531139,1.138865564509892e-7,-.00019748032436005714,.0010033431576882304,2.1107392184643294e-8},{.00003990872314715115,-2.2763981148319298e-7,.000395279049193383,-.0020043441580577977,4.221478436928659e-8},{1.1378207400482861e-7,.00009999955566193739,.000998938665089104,-.000007807191062210461,0}};
  for(int i=0;i<3;++i)for(int k=0;k<5;++k)if(!close(p.c[k+1][i],expected[i][k])){std::cerr<<i<<" "<<k<<" "<<p.c[k+1][i]<<"\n";return 4;}
  auto d=conserved(p);for(int i=0;i<4;++i)if(std::abs(c[i]-d[i])>1e-20)return 5;
@@ -56,5 +56,25 @@ int main(){
  if(!close(energy_components(many).thermal,total))return 18;
  for(double u:many.c[5])if(!std::isfinite(u)||u<0)return 19;
  try{thermal_specific_energy(200,0);return 20;}catch(const std::invalid_argument&){}
+ // Expanding hot/cold pair: only the hot material supplies pressure work.
+ Particles expanding({{1e-6,-.0002,0,-.0001,0,1e-8,.001,1,0,0},{2e-6,.0002,0,.0001,0,0,.001,1,0,2}});
+ auto local=hydro(expanding),legacy=hydro(expanding,ThermalWork::shared_legacy);
+ if(!(local.du[0]<0)||local.du[1]!=0||!(legacy.du[1]<0))return 21;
+ // The redistribution must not alter total instantaneous thermal work.
+ double local_work=0,legacy_work=0;
+ for(int i=0;i<2;++i){local_work+=expanding.c[0][i]*local.du[i];legacy_work+=expanding.c[0][i]*legacy.du[i];}
+ if(!close(local_work,legacy_work))return 22;
+ // Check energy-rate cancellation against the hydrodynamic force alone.
+ auto grav=direct(expanding);double kinetic_rate=0;
+ for(int i=0;i<2;++i)kinetic_rate+=expanding.c[0][i]*(expanding.c[3][i]*(local.geometry.ax[i]-grav.ax[i])+expanding.c[4][i]*(local.geometry.ay[i]-grav.ay[i]));
+ if(!close(kinetic_rate,-local_work))return 23;
+ auto copy=expanding;
+ if(!(hydro_step(expanding,.001)>0)||expanding.c[5][1]!=0||expanding.c[5][0]<0)return 24;
+ if(hydro_step(copy,0)!=0)return 25;
+ // Compression deposits nonnegative viscous energy even in cold materials.
+ Particles compressing({{1e-6,-.0002,0,.001,0,0,.001,1,0,0},{2e-6,.0002,0,-.001,0,0,.001,1,0,2}});
+ auto heated=hydro(compressing);
+ if(!(heated.du[0]>0&&heated.du[1]>0))return 26;
+ if(!(hydro_step(compressing,.0001)>0)||!(compressing.c[5][0]>0&&compressing.c[5][1]>0))return 27;
  std::cout<<"SPH web fixture passed\n";
 }
