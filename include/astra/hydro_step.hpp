@@ -18,13 +18,13 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
  if(!std::isfinite(diffusivity)||diffusivity<0)throw std::invalid_argument("invalid diffusivity");
  if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
  if(!p.size()){
-  if(radiation)thermal_radiation(p,0,*radiation);
+  if(radiation)thermal_radiation(p,0,*radiation,thermal_model(mode));
   if(radiation_budget)*radiation_budget={};
   return max_dt;
  }
  auto f=hydro(p,mode);
  double dt=hydro_limit(p,f,max_dt);
- if(mode==ThermalWork::local){
+ if(mode!=ThermalWork::shared_legacy){
   for(std::size_t i=0;i<p.size();++i)
    if(f.du[i]<0)dt=std::min(dt,.5*p.c[5][i]/(-f.du[i]));
  }
@@ -38,7 +38,7 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
     next.c[4][i]+=.5*dt*a.geometry.ay[i];
     const double u=next.c[5][i]+.5*dt*a.du[i];
     if(!std::isfinite(u))throw std::overflow_error("thermal state");
-    if(u<0&&mode==ThermalWork::local)return false;
+    if(u<0&&mode!=ThermalWork::shared_legacy)return false;
     next.c[5][i]=std::max(0.,u); // compatibility only in legacy mode
    }
    return true;
@@ -48,9 +48,9 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
    next.c[1][i]+=dt*next.c[3][i];next.c[2][i]+=dt*next.c[4][i];
   }
   if(!kick(hydro(next,mode))){dt*=.5;continue;}
-  if(diffusivity>0)thermal_diffusion(next,dt,diffusivity);
+  if(diffusivity>0)thermal_diffusion(next,dt,diffusivity,thermal_model(mode));
   RadiationBudget exchange;
-  if(radiation)exchange=thermal_radiation(next,dt,*radiation);
+  if(radiation)exchange=thermal_radiation(next,dt,*radiation,thermal_model(mode));
   for(unsigned k=1;k<=5;++k)for(double v:next.c[k])
    if(!std::isfinite(v))throw std::overflow_error("SPH state");
   p=std::move(next);
