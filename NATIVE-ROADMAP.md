@@ -42,3 +42,7 @@ No measured native performance gains. No playable build yet.
 - Phase/conduction/radiation tests passed CI 48780840939; vapour pressure and mass-ratio tests passed 48781063679. Representation/ledger tests, analytic radiative cooling convergence and fixed-duration two-particle closed energy convergence passed 48781337454.
 - Native FeS/NiS packet reactions: deterministic proximity matching, stoichiometric splitting, mass/momentum/element accounting, explicit formation heat and reference shift, bounded discretization correction; optional simulated-time reaction clock. Chemistry regression CI pending at writing. The chemistry remains the web's experimental two-rule condensed-phase model; no chemical kinetics or pressure-dependent equilibrium. Rebuild supplied exposed-surface metadata if reactions split packets.
 - Remaining: full material phase coverage, temperature/pressure dependent EOS and transport coefficients, solid/liquid mechanical and density changes with conservative work accounting, phase-dependent conductivity, radiative exposure geometry, persistence and UI, large/long-duration multi-particle validation, scalable neighbor search and full native/web parity.
+
+## 2026-12-11: reaction CI checkpoint
+- Push workflow for `d00f6d7eb6b59d7920825ed2e582bb681cc7ddbe` returned completed/success via GitHub Actions. This confirms the workflow status, not independent verification of every numerical assertion or web parity.
+- Next implementation gate: remaining material phase coverage and pressure/transport coupling; retain legacy fixture compatibility.
