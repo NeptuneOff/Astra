@@ -1,5 +1,5 @@
 #pragma once
-#include "astra/hydro.hpp"
+#include "astra/thermal_radiation.hpp"
 #include <utility>
 namespace astra {
 inline double hydro_limit(const Particles& p,const Hydro& f,double max_dt){
@@ -12,10 +12,16 @@ inline double hydro_limit(const Particles& p,const Hydro& f,double max_dt){
  return max_dt;
 }
 inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
-                         ThermalWork mode=ThermalWork::local){
+                         ThermalWork mode=ThermalWork::local,
+                         const RadiationEnvironment* radiation=nullptr,
+                         RadiationBudget* radiation_budget=nullptr){
  if(!std::isfinite(diffusivity)||diffusivity<0)throw std::invalid_argument("invalid diffusivity");
  if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
- if(!p.size())return max_dt;
+ if(!p.size()){
+  if(radiation)thermal_radiation(p,0,*radiation);
+  if(radiation_budget)*radiation_budget={};
+  return max_dt;
+ }
  auto f=hydro(p,mode);
  double dt=hydro_limit(p,f,max_dt);
  if(mode==ThermalWork::local){
@@ -43,9 +49,13 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
   }
   if(!kick(hydro(next,mode))){dt*=.5;continue;}
   if(diffusivity>0)thermal_diffusion(next,dt,diffusivity);
+  RadiationBudget exchange;
+  if(radiation)exchange=thermal_radiation(next,dt,*radiation);
   for(unsigned k=1;k<=5;++k)for(double v:next.c[k])
    if(!std::isfinite(v))throw std::overflow_error("SPH state");
-  p=std::move(next);return dt;
+  p=std::move(next);
+  if(radiation_budget)*radiation_budget=exchange;
+  return dt;
  }
  return 0;
 }
