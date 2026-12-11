@@ -16,5 +16,13 @@ int main(){
  Particles cold({{1e-6,0,0,0,0,0,.001,1,0,0},{1e-6,0,0,0,0,0,.001,1,0,0}});
  auto z=hydro(cold);
  for(int i=0;i<2;++i)if(z.limiter[i]!=0||z.du[i]!=0||z.geometry.ax[i]!=0||z.geometry.ay[i]!=0)return 7;
+ Particles hot({{2e-6,0,0,0,0,3,.001,1,0,0},{1e-6,.0001,0,0,0,0,.001,1,0,0},{1e-6,.1,0,0,0,7,.001,1,0,0}});
+ auto before=energy_components(hot).thermal;
+ thermal_diffusion(hot,1,1);
+ if(!close(energy_components(hot).thermal,before)||!close(hot.c[5][0],2)||!close(hot.c[5][1],2)||hot.c[5][2]!=7)return 8;
+ auto state=hot.c;
+ thermal_diffusion(hot,0,1);
+ if(hot.c!=state)return 9;
+ try{thermal_diffusion(hot,1,-1);return 10;}catch(const std::invalid_argument&){}
  std::cout<<"SPH web fixture passed\n";
 }
