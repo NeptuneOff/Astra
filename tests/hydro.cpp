@@ -171,5 +171,42 @@ int main(){
  phase_pair_relax(heavy,light,1e-6,1e-24,2,2,1);
  if(!close(model_temperature(light,2,phase_model),200)||
     !close(model_temperature(heavy,2,phase_model),200))return 50;
+ // Reject accidental reinterpretation of an absolute-energy particle packet.
+ try{hydro(migrated);return 52;}catch(const std::invalid_argument&){}
+ try{thermal_diffusion(migrated,1,1);return 53;}catch(const std::invalid_argument&){}
+ try{thermal_radiation(migrated,1,space);return 54;}catch(const std::invalid_argument&){}
+ try{hydro_step(migrated,.01);return 55;}catch(const std::invalid_argument&){}
+ auto ledger=energy_components(plateau);
+ if(!(ledger.latent>0)||std::abs(ledger.sensible+ledger.latent-ledger.thermal)>1e-13*ledger.thermal)return 56;
+ // Compare implicit radiative cooling to the exact constant-capacity solution
+ // T(t)=(T0^-3+3*sigma*A*t/(m*cp))^-1/3 for a zero-K background.
+ Particles base({{1e-20,0,0,0,0,phase_energy_interval(200,2).low,.001,1,0,2}},phase_model);
+ RadiationEnvironment vacuum{0,{{1e10,1}}};
+ const double duration=.1,initial_rad=energy_components(base).thermal;
+ const double analytic=std::pow(std::pow(200.,-3)+3*stefan_boltzmann*1e10*duration*DAY/
+  (1e-20*solar_mass_kg*2090),-1./3);
+ auto radiate=[&](int count){
+  auto q=base;double net=0;
+  for(int n=0;n<count;++n)net+=thermal_radiation(q,duration/count,vacuum,phase_model).net();
+  const double error=std::abs(energy_components(q).thermal-initial_rad-net);
+  return std::array<double,2>{std::abs(model_temperature(q.c[5][0],2,phase_model)-analytic),error};
+ };
+ auto coarse=radiate(10),fine=radiate(100),finer=radiate(1000);
+ if(!(finer[0]<fine[0]&&fine[0]<coarse[0]&&finer[0]<.1)||
+    finer[1]>1e-12*initial_rad)return 57;
+ // Closed, expanding two-particle system: fixed duration and convergence of
+ // the pressure-work exchange between kinetic and thermal reservoirs.
+ Particles closed({{1e-16,-.0002,0,-.0001,0,steam,.001,1,0,2},
+                   {1e-16,.0002,0,.0001,0,steam,.001,1,0,2}},phase_model);
+ const double e0=energy_components(closed).total();
+ auto run_closed=[&](int count){
+  auto q=closed;
+  for(int n=0;n<count;++n)if(hydro_step(q,.1/count,0,ThermalWork::phase_aware)!=.1/count)
+   return std::numeric_limits<double>::infinity();
+  return std::abs(energy_components(q).total()-e0)/std::abs(e0);
+ };
+ const double cerror=run_closed(100),ferror=run_closed(200);
+ if(!std::isfinite(cerror)||!std::isfinite(ferror)||ferror>1e-3||
+    ferror>cerror+1e-13)return 58;
  std::cout<<"SPH web fixture passed\n";
 }
