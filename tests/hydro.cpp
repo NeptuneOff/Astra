@@ -24,5 +24,37 @@ int main(){
  thermal_diffusion(hot,0,1);
  if(hot.c!=state)return 9;
  try{thermal_diffusion(hot,1,-1);return 10;}catch(const std::invalid_argument&){}
+ // Material-specific temperature, units, and conservative heterogeneous conduction.
+ for(unsigned k=0;k<heat_capacity_si.size();++k){
+  if(!close(thermal_temperature(thermal_specific_energy(900,k),k),900))return 11;
+  if(thermal_temperature(0,k)!=thermal_reference_kelvin)return 12;
+ }
+ const double iron=thermal_specific_energy(1200,0),water=thermal_specific_energy(500,2);
+ // Iron starts hotter even though its specific energy is lower than water's.
+ if(!(iron<water))return 13;
+ Particles mixed({{2e-6,0,0,0,0,iron,.001,1,0,0},{1e-6,.0001,0,0,0,water,.001,1,0,2}});
+ const double initial=energy_components(mixed).thermal;
+ const double eq=(2*450*1200+4184*500.)/(2*450+4184);
+ thermal_diffusion(mixed,1,1);
+ if(!close(energy_components(mixed).thermal,initial)||
+    !close(thermal_temperature(mixed.c[5][0],0),eq)||
+    !close(thermal_temperature(mixed.c[5][1],2),eq))return 14;
+ auto equilibrium=mixed.c[5];thermal_diffusion(mixed,1,1);
+ for(int i=0;i<2;++i)if(!close(mixed.c[5][i],equilibrium[i]))return 15;
+ // Partial relaxation must be monotone and semigroup-consistent for an isolated pair.
+ Particles pair({{2e-6,0,0,0,0,iron,.001,1,0,0},{1e-6,.0001,0,0,0,water,.001,1,0,2}});
+ auto subdivided=pair;thermal_diffusion(pair,.1,1e-6);
+ for(int i=0;i<10;++i)thermal_diffusion(subdivided,.01,1e-6);
+ if(!close(pair.c[5][0],subdivided.c[5][0])||!close(pair.c[5][1],subdivided.c[5][1])||
+    !close(energy_components(pair).thermal,initial))return 16;
+ const double ti=thermal_temperature(pair.c[5][0],0),tj=thermal_temperature(pair.c[5][1],2);
+ if(!(ti<1200&&ti>eq&&tj>500&&tj<eq))return 17;
+ // Repeated mixed-material conduction cannot create energy or negative u.
+ Particles many({{1e-6,0,0,0,0,iron,.001,1,0,0},{2e-6,.0001,0,0,0,water,.001,1,0,2},{3e-6,.0002,0,0,0,0,.001,1,0,3}});
+ const double total=energy_components(many).thermal;
+ for(int i=0;i<1000;++i)thermal_diffusion(many,.01,1e-6);
+ if(!close(energy_components(many).thermal,total))return 18;
+ for(double u:many.c[5])if(!std::isfinite(u)||u<0)return 19;
+ try{thermal_specific_energy(200,0);return 20;}catch(const std::invalid_argument&){}
  std::cout<<"SPH web fixture passed\n";
 }
