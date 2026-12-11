@@ -11,32 +11,43 @@ inline double hydro_limit(const Particles& p,const Hydro& f,double max_dt){
  }
  return max_dt;
 }
-inline double hydro_step(Particles& p,double max_dt,double diffusivity=0){
+inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
+                         ThermalWork mode=ThermalWork::local){
  if(!std::isfinite(diffusivity)||diffusivity<0)throw std::invalid_argument("invalid diffusivity");
  if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
  if(!p.size())return max_dt;
- auto f=hydro(p);
- const double dt=hydro_limit(p,f,max_dt);
- if(!(dt>1e-12))return 0;
- auto next=p;
- auto kick=[&](const Hydro& a){
-  for(std::size_t i=0;i<p.size();++i){
-   next.c[3][i]+=.5*dt*a.geometry.ax[i];
-   next.c[4][i]+=.5*dt*a.geometry.ay[i];
-   const double u=next.c[5][i]+.5*dt*a.du[i];
-   if(!std::isfinite(u))throw std::overflow_error("thermal state");
-   next.c[5][i]=std::max(0.,u);
-  }
- };
- kick(f);
- for(std::size_t i=0;i<p.size();++i){
-  next.c[1][i]+=dt*next.c[3][i];next.c[2][i]+=dt*next.c[4][i];
+ auto f=hydro(p,mode);
+ double dt=hydro_limit(p,f,max_dt);
+ if(mode==ThermalWork::local){
+  for(std::size_t i=0;i<p.size();++i)
+   if(f.du[i]<0)dt=std::min(dt,.5*p.c[5][i]/(-f.du[i]));
  }
- kick(hydro(next));
- if(diffusivity>0)thermal_diffusion(next,dt,diffusivity);
- for(unsigned k=1;k<=5;++k)for(double v:next.c[k])
-  if(!std::isfinite(v))throw std::overflow_error("SPH state");
- p=std::move(next);return dt;
+ // Reject and subdivide negative-energy trials instead of clipping and
+ // silently injecting energy. The original state remains unchanged on failure.
+ while(dt>1e-12){
+  auto next=p;
+  auto kick=[&](const Hydro& a){
+   for(std::size_t i=0;i<p.size();++i){
+    next.c[3][i]+=.5*dt*a.geometry.ax[i];
+    next.c[4][i]+=.5*dt*a.geometry.ay[i];
+    const double u=next.c[5][i]+.5*dt*a.du[i];
+    if(!std::isfinite(u))throw std::overflow_error("thermal state");
+    if(u<0&&mode==ThermalWork::local)return false;
+    next.c[5][i]=std::max(0.,u); // compatibility only in legacy mode
+   }
+   return true;
+  };
+  if(!kick(f)){dt*=.5;continue;}
+  for(std::size_t i=0;i<p.size();++i){
+   next.c[1][i]+=dt*next.c[3][i];next.c[2][i]+=dt*next.c[4][i];
+  }
+  if(!kick(hydro(next,mode))){dt*=.5;continue;}
+  if(diffusivity>0)thermal_diffusion(next,dt,diffusivity);
+  for(unsigned k=1;k<=5;++k)for(double v:next.c[k])
+   if(!std::isfinite(v))throw std::overflow_error("SPH state");
+  p=std::move(next);return dt;
+ }
+ return 0;
 }
 struct Energy {double gravity=0,kinetic=0,thermal=0,compression=0;
  double total()const{return gravity+kinetic+thermal+compression;}};
