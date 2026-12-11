@@ -1,4 +1,4 @@
-#include "astra/hydro_step.hpp"
+#include "astra/thermal_chemistry.hpp"
 #include "astra/thermal_radiation.hpp"
 #include <iostream>
 #include <numeric>
@@ -208,5 +208,29 @@ int main(){
  const double cerror=run_closed(100),ferror=run_closed(200);
  if(!std::isfinite(cerror)||!std::isfinite(ferror)||ferror>1e-3||
     ferror>cerror+1e-13)return 58;
+ // Chemical conversion must conserve mass, elemental inventory and the
+ // thermal/mechanical ledger after explicit reference and reaction terms.
+ const auto& rule=reaction_rules[0];
+ Particles reagents({{1e-20,0,0,0,0,phase_energy_interval(700,0).low,.001,1,0,0},
+                     {1e-20*rule.ratio*2,.0001,0,0,0,phase_energy_interval(700,5).low,.001,1,0,5}},phase_model);
+ auto initial_elements=element_inventory(reagents);
+ const double react_initial=energy_components(reagents).total();
+ auto initial_momentum=conserved(reagents);
+ auto report=thermal_react(reagents);
+ if(report.rejected||report.events!=1||reagents.size()!=3||
+    !(report.heat>0)||report.products[0]<=0)return 59;
+ auto final_elements=element_inventory(reagents);
+ for(int i=0;i<3;++i)if(std::abs(final_elements[i]-initial_elements[i])>1e-12*initial_momentum[0])return 60;
+ auto final_momentum=conserved(reagents);
+ for(int i=0;i<4;++i)if(std::abs(final_momentum[i]-initial_momentum[i])>1e-12*initial_momentum[0])return 61;
+ if(std::abs(energy_components(reagents).total()-react_initial-report.heat-report.reference_shift)>1e-12*std::abs(react_initial))return 62;
+ if(thermal_react(reagents).events!=0)return 63;
+ // The event schedule depends only on accepted simulated time.
+ Particles timed({{1e-20,0,0,0,0,phase_energy_interval(700,3).low,.001,1,0,3},
+                  {1e-20*reaction_rules[1].ratio,.0001,0,0,0,phase_energy_interval(700,5).low,.001,1,0,5}},phase_model);
+ ReactionClock clock{.001,0,32};ReactionReport rr;
+ if(reactive_hydro_step(timed,.0004,clock,0,ThermalWork::phase_aware,nullptr,nullptr,&rr)!=.0004||rr.events!=0)return 64;
+ if(!(reactive_hydro_step(timed,.001,clock,0,ThermalWork::phase_aware,nullptr,nullptr,&rr)>0)||
+    clock.elapsed!=0||rr.events!=1||timed.c[9][0]!=8||timed.c[9][1]!=8)return 65;
  std::cout<<"SPH web fixture passed\n";
 }
