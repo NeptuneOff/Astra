@@ -3,22 +3,53 @@
 #include <algorithm>
 namespace astra {
 inline constexpr std::array<double,9> thermal_coeff{.6,.4,.2,.55,.35,.28,.38,.40,.42};
-// Opt-in conservative thermal diffusion; u remains the saved specific energy.
-// Exact pair relaxation avoids negative energy even for large timesteps.
+// Shared with the web chemistry model. u is sensible specific energy above
+// 298.15 K in AU^2/day^2, not temperature; constant heat capacities are an
+// effective condensed-phase approximation, not a phase-dependent EOS.
+inline constexpr std::array<double,9> heat_capacity_si{450,1000,4184,440,710,710,730,575,520};
+inline constexpr double thermal_reference_kelvin=298.15;
+inline constexpr double specific_energy_si=(AU/DAY)*(AU/DAY);
+inline double thermal_temperature(double u,unsigned material){
+ if(material>=heat_capacity_si.size()||!std::isfinite(u)||u<0)
+  throw std::invalid_argument("thermal state");
+ const double t=thermal_reference_kelvin+u*(specific_energy_si/heat_capacity_si[material]);
+ if(!std::isfinite(t))throw std::overflow_error("temperature");
+ return t;
+}
+inline double thermal_specific_energy(double kelvin,unsigned material){
+ if(material>=heat_capacity_si.size()||!std::isfinite(kelvin)||kelvin<thermal_reference_kelvin)
+  throw std::invalid_argument("temperature below model reference or invalid material");
+ return (kelvin-thermal_reference_kelvin)*(heat_capacity_si[material]/specific_energy_si);
+}
+// Exact pair relaxation to a common temperature, conserving m_i*u_i+m_j*u_j.
+// diffusivity is an effective AU^2/day coefficient (not calibrated conductivity).
+// Symmetric sweeps reduce pair-order bias without imposing an explicit CFL cap.
 inline void thermal_diffusion(Particles& p,double dt,double diffusivity){
  if(!std::isfinite(dt)||dt<0||!std::isfinite(diffusivity)||diffusivity<0)
   throw std::invalid_argument("thermal diffusion parameters");
+ if(dt==0||diffusivity==0||p.size()<2)return;
  auto& [m,x,y,vx,vy,u,h,rho0,k,material]=p.c;
- for(std::size_t i=0;i<p.size();++i)for(std::size_t j=i+1;j<p.size();++j){
-  const double hs=.5*(h[i]+h[j]),q=std::hypot(x[i]-x[j],y[i]-y[j])/hs;
-  if(q>=2)continue;
+ auto next=u;
+ auto relax=[&](std::size_t i,std::size_t j){
+  const double hs=.5*h[i]+.5*h[j],q=std::hypot(x[i]-x[j],y[i]-y[j])/hs;
+  if(q>=2)return;
   const double weight=1-.5*q;
-  const double fraction=-std::expm1(-diffusivity*dt/(hs*hs)*weight*weight);
-  const double delta=(u[j]-u[i])*fraction;
+  const double fraction=-std::expm1(-.5*diffusivity*dt/(hs*hs)*weight*weight);
+  const double ci=heat_capacity_si[static_cast<unsigned>(material[i])];
+  const double cj=heat_capacity_si[static_cast<unsigned>(material[j])];
   const double scale=std::max(m[i],m[j]),a=m[i]/scale,b=m[j]/scale;
-  u[i]+=delta*b/(a+b);
-  u[j]-=delta*a/(a+b);
- }
+  const double denom=a*ci+b*cj;
+  // Evaluate the weighted equilibrium in normalized units to avoid mass overflow.
+  const double equilibrium=(a*next[i]+b*next[j])/denom;
+  const double ui=std::lerp(next[i],ci*equilibrium,fraction);
+  const double uj=std::lerp(next[j],cj*equilibrium,fraction);
+  if(!std::isfinite(ui)||!std::isfinite(uj)||ui<0||uj<0)
+   throw std::overflow_error("thermal diffusion state");
+  next[i]=ui;next[j]=uj;
+ };
+ for(std::size_t i=0;i<p.size();++i)for(std::size_t j=i+1;j<p.size();++j)relax(i,j);
+ for(std::size_t i=p.size();i-->0;)for(std::size_t j=p.size();j-->i+1;)relax(i,j);
+ u.swap(next);
 }
 inline double grad_over_r(double r,double h){
  const double q=r/h;
