@@ -1,4 +1,5 @@
 #include "astra/hydro_step.hpp"
+#include "astra/thermal_radiation.hpp"
 #include <iostream>
 using namespace astra;
 int main(){
@@ -76,5 +77,26 @@ int main(){
  auto heated=hydro(compressing);
  if(!(heated.du[0]>0&&heated.du[1]>0))return 26;
  if(!(hydro_step(compressing,.0001)>0)||!(compressing.c[5][0]>0&&compressing.c[5][1]>0))return 27;
+ // Explicit surface radiation: energy loss/gain matches the signed ledger.
+ Particles radiant({{1e-20,0,0,0,0,thermal_specific_energy(1000,0),.001,1,0,0},
+                    {2e-20,.1,0,0,0,thermal_specific_energy(400,2),.001,1,0,2},
+                    {3e-20,.2,0,0,0,thermal_specific_energy(1000,1),.001,1,0,1}});
+ RadiationEnvironment env{600,{{1e6,.8},{1e6,.9},{1e6,0}}};
+ auto old=radiant.c[5];double rad_initial=energy_components(radiant).thermal;
+ auto exchange=thermal_radiation(radiant,1,env);
+ if(!(exchange.emitted>0&&exchange.absorbed>0)||radiant.c[5][2]!=old[2])return 28;
+ const double hot_t=thermal_temperature(radiant.c[5][0],0),cold_t=thermal_temperature(radiant.c[5][1],2);
+ if(!(hot_t<1000&&hot_t>=600&&cold_t>400&&cold_t<=600))return 29;
+ const double rad_final=energy_components(radiant).thermal;
+ if(std::abs(rad_final-rad_initial-exchange.net())>1e-12*rad_initial)return 30;
+ auto still=radiant.c;
+ auto no_exchange=thermal_radiation(radiant,0,env);
+ if(radiant.c!=still||no_exchange.net()!=0)return 31;
+ env.background_kelvin=0;
+ exchange=thermal_radiation(radiant,1e15,env);
+ if(exchange.reference_floor!=2||radiant.c[5][0]!=0||radiant.c[5][1]!=0)return 32;
+ env.surface[2].emissivity=2;still=radiant.c;
+ try{thermal_radiation(radiant,1,env);return 33;}catch(const std::invalid_argument&){}
+ if(radiant.c!=still)return 34;
  std::cout<<"SPH web fixture passed\n";
 }
