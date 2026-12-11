@@ -22,6 +22,7 @@ inline double thermal_specific_energy(double kelvin,unsigned material){
 // diffusivity is an effective AU^2/day coefficient (not calibrated conductivity).
 // Symmetric sweeps reduce pair-order bias without imposing an explicit CFL cap.
 inline void thermal_diffusion(Particles& p,double dt,double diffusivity,ThermalModel model=ThermalModel::legacy_sensible){
+ if(p.energy_model!=model)throw std::invalid_argument("thermal diffusion energy representation");
  if(!std::isfinite(dt)||dt<0||!std::isfinite(diffusivity)||diffusivity<0)
   throw std::invalid_argument("thermal diffusion parameters");
  if(dt==0||diffusivity==0||p.size()<2)return;
@@ -85,6 +86,7 @@ inline double thermal_sound_squared(double u,unsigned material,ThermalWork mode)
  return std::max(baseline,2*thermal_pressure_specific(u,material,mode));
 }
 inline Hydro hydro(const Particles& p,ThermalWork mode=ThermalWork::local){
+ if(p.energy_model!=thermal_model(mode))throw std::invalid_argument("hydro energy representation");
  const auto& [m,x,y,vx,vy,u,h,rho0,k,material]=p.c;
  const auto n=p.size();
  Hydro out{direct(p),std::vector<double>(n),std::vector<double>(n)};
