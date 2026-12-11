@@ -14,7 +14,7 @@ struct Particles {
   if(p.size()>65536) throw std::invalid_argument("capacity");
   for(auto& q:p) {
    for(double v:q) if(!std::isfinite(v)) throw std::invalid_argument("nonfinite");
-   if(q[0]<=0||q[5]<0||q[6]<=0||q[7]<=0||q[8]<=0||q[9]<0||q[9]>8||std::floor(q[9])!=q[9]) throw std::invalid_argument("packet");
+   if(q[0]<=0||q[5]<0||q[6]<=0||q[7]<=0||q[8]<0||q[9]<0||q[9]>8||std::floor(q[9])!=q[9]) throw std::invalid_argument("packet");
    for(unsigned k=0;k<10;++k)c[k].push_back(q[k]);
   }
  }
