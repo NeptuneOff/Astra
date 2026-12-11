@@ -56,7 +56,8 @@ inline double grad_over_r(double r,double h){
  return r==0||q>=2?0:10/(7*std::numbers::pi*h*h*h)*(q<1?-3*q+2.25*q*q:-.75*(2-q)*(2-q))/r;
 }
 struct Hydro {Geometry geometry;std::vector<double> du,limiter;};
-inline Hydro hydro(const Particles& p){
+enum class ThermalWork { local, shared_legacy };
+inline Hydro hydro(const Particles& p,ThermalWork mode=ThermalWork::local){
  const auto& [m,x,y,vx,vy,u,h,rho0,k,material]=p.c;
  const auto n=p.size();
  Hydro out{direct(p),std::vector<double>(n),std::vector<double>(n)};
@@ -84,7 +85,16 @@ inline Hydro hydro(const Particles& p){
   double dot=(vx[i]-vx[j])*dx+(vy[i]-vy[j])*dy,mu=dot*hs/(r2+.01*hs*hs);
   double vis=dot<0?(-std::sqrt(std::max(k[i],k[j])+std::max(sound2[i],sound2[j]))*mu+2*mu*mu)/((rho[i]+rho[j])*.5)*.5*(out.limiter[i]+out.limiter[j]):0;
   double f=-(pressure[i]+pressure[j]+vis)*g,t=-(thermal[i]+thermal[j]+vis)*g,work=-.5*t*dot;
-  out.du[i]+=m[j]*work;out.du[j]+=m[i]*work;
+  if(mode==ThermalWork::shared_legacy){
+   out.du[i]+=m[j]*work;out.du[j]+=m[i]*work;
+  }else{
+   // Each particle supplies its own thermal pressure work. Viscous heating
+   // remains symmetric. Pairwise m*du cancels the thermal+viscous force work.
+   // In expansion a cold particle cannot lose a hot neighbour's energy.
+   const double rate=g*dot;
+   out.du[i]+=m[j]*(thermal[i]+.5*vis)*rate;
+   out.du[j]+=m[i]*(thermal[j]+.5*vis)*rate;
+  }
   a.ax[i]+=m[j]*f*dx;a.ay[i]+=m[j]*f*dy;
   a.ax[j]-=m[i]*f*dx;a.ay[j]-=m[i]*f*dy;
  });
