@@ -3,6 +3,23 @@
 #include <algorithm>
 namespace astra {
 inline constexpr std::array<double,9> thermal_coeff{.6,.4,.2,.55,.35,.28,.38,.40,.42};
+// Opt-in conservative thermal diffusion; u remains the saved specific energy.
+// Exact pair relaxation avoids negative energy even for large timesteps.
+inline void thermal_diffusion(Particles& p,double dt,double diffusivity){
+ if(!std::isfinite(dt)||dt<0||!std::isfinite(diffusivity)||diffusivity<0)
+  throw std::invalid_argument("thermal diffusion parameters");
+ auto& [m,x,y,vx,vy,u,h,rho0,k,material]=p.c;
+ for(std::size_t i=0;i<p.size();++i)for(std::size_t j=i+1;j<p.size();++j){
+  const double hs=.5*(h[i]+h[j]),q=std::hypot(x[i]-x[j],y[i]-y[j])/hs;
+  if(q>=2)continue;
+  const double weight=1-.5*q;
+  const double fraction=-std::expm1(-diffusivity*dt/(hs*hs)*weight*weight);
+  const double delta=(u[j]-u[i])*fraction;
+  const double scale=std::max(m[i],m[j]),a=m[i]/scale,b=m[j]/scale;
+  u[i]+=delta*b/(a+b);
+  u[j]-=delta*a/(a+b);
+ }
+}
 inline double grad_over_r(double r,double h){
  const double q=r/h;
  return r==0||q>=2?0:10/(7*std::numbers::pi*h*h*h)*(q<1?-3*q+2.25*q*q:-.75*(2-q)*(2-q))/r;
