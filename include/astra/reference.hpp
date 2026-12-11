@@ -8,9 +8,11 @@ namespace astra {
 inline constexpr double G=0.0002959122082855911;
 inline constexpr double AU=149597870700.0, DAY=86400.0;
 using Packet=std::array<double,10>;
+enum class ThermalModel { legacy_sensible, absolute_phase };
 struct Particles {
  std::array<std::vector<double>,10> c;
- explicit Particles(const std::vector<Packet>& p) {
+ ThermalModel energy_model;
+ explicit Particles(const std::vector<Packet>& p,ThermalModel model=ThermalModel::legacy_sensible):energy_model(model) {
   if(p.size()>65536) throw std::invalid_argument("capacity");
   for(auto& q:p) {
    for(double v:q) if(!std::isfinite(v)) throw std::invalid_argument("nonfinite");
