@@ -124,14 +124,15 @@ int main(){
  }
  Particles migrated({{1e-6,0,0,0,0,thermal_specific_energy(500,2),.001,1,0,2}});
  migrate_legacy_thermal(migrated);
- if(!close(model_temperature(migrated.c[5][0],2,phase_model),500))return 41;
+ if(!close(model_temperature(migrated.c[5][0],2,phase_model),500)||migrated.energy_model!=phase_model)return 41;
+ try{migrate_legacy_thermal(migrated);return 51;}catch(const std::invalid_argument&){}
  // Identical temperatures with different phase fractions must not exchange heat.
- Particles plateau({{1e-6,0,0,0,0,melt.low,.001,1,0,2},{2e-6,.0001,0,0,0,std::midpoint(melt.low,melt.high),.001,1,0,2}});
+ Particles plateau({{1e-6,0,0,0,0,melt.low,.001,1,0,2},{2e-6,.0001,0,0,0,std::midpoint(melt.low,melt.high),.001,1,0,2}},phase_model);
  auto unchanged=plateau.c;thermal_diffusion(plateau,1,1,phase_model);
  if(plateau.c!=unchanged)return 42;
  // Mixed-material transfer stops at equilibrium even inside a latent plateau.
  const double water_ice=melt.low*.95,iron_hot=phase_energy_interval(400,0).low;
- Particles latent({{1e-6,0,0,0,0,water_ice,.001,1,0,2},{1e-6,.0001,0,0,0,iron_hot,.001,1,0,0}});
+ Particles latent({{1e-6,0,0,0,0,water_ice,.001,1,0,2},{1e-6,.0001,0,0,0,iron_hot,.001,1,0,0}},phase_model);
  double latent_total=energy_components(latent).thermal;
  thermal_diffusion(latent,1,1,phase_model);
  auto water_final=phase_state(latent.c[5][0],2);
@@ -139,7 +140,7 @@ int main(){
     !close(model_temperature(latent.c[5][1],0,phase_model),273.15)||
     std::abs(energy_components(latent).thermal-latent_total)>1e-12*latent_total)return 43;
  // Radiation can remove latent heat while the temperature stays fixed.
- Particles phase_rad({{1e-20,0,0,0,0,std::midpoint(melt.low,melt.high),.001,1,0,2}});
+ Particles phase_rad({{1e-20,0,0,0,0,std::midpoint(melt.low,melt.high),.001,1,0,2}},phase_model);
  RadiationEnvironment space{100,{{1e6,1}}};
  auto rad_old=phase_rad.c[5][0];
  auto rad_phase=thermal_radiation(phase_rad,.01,space,phase_model);
@@ -151,7 +152,7 @@ int main(){
  // raise the thermal pressure at fixed density in this effective closure.
  if(!close(pressure_energy(melt.low,2,ThermalWork::phase_aware),
            pressure_energy(std::midpoint(melt.low,melt.high),2,ThermalWork::phase_aware)))return 46;
- Particles phase_step({{1e-20,0,0,0,0,phase_energy_interval(200,2).low,.001,1,0,2}});
+ Particles phase_step({{1e-20,0,0,0,0,phase_energy_interval(200,2).low,.001,1,0,2}},phase_model);
  RadiationBudget phase_budget;
  if(!(hydro_step(phase_step,.01,0,ThermalWork::phase_aware,&space,&phase_budget)>0)||
     !(phase_budget.emitted>0)||model_temperature(phase_step.c[5][0],2,phase_model)>=200)return 47;
