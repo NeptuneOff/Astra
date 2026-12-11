@@ -1,6 +1,7 @@
 #include "astra/hydro_step.hpp"
 #include "astra/thermal_radiation.hpp"
 #include <iostream>
+#include <numeric>
 using namespace astra;
 int main(){
  Particles p({{2e-6,-.00004,0,.001,.001,1e-8,.00005,.1,.001,0},{1e-6,.00004,0,-.002,-.002,2e-8,.00006,.1,.002,1},{3e-7,0,.0001,.001,0,0,.00003,.1,.001,5}});
@@ -106,5 +107,53 @@ int main(){
  if(!(accepted>0))return 35;
  auto expected_budget=thermal_radiation(isolated,accepted,boundary);
  if(exposed.c[5]!=isolated.c[5]||step_budget.emitted!=expected_budget.emitted)return 36;
+ // Absolute caloric model: temperatures, phase fractions and latent reservoirs.
+ constexpr auto phase_model=ThermalModel::absolute_phase;
+ const auto melt=phase_energy_interval(273.15,2),boil=phase_energy_interval(373.15,2);
+ auto melting=phase_state(std::midpoint(melt.low,melt.high),2);
+ auto boiling=phase_state(std::midpoint(boil.low,boil.high),2);
+ if(melting.phase!=Phase::melting||!close(melting.liquid,.5)||melting.kelvin!=273.15||
+    boiling.phase!=Phase::boiling||!close(boiling.gas,.5)||boiling.kelvin!=373.15)return 37;
+ if(!close((melt.high-melt.low)*specific_energy_si,334000)||
+    !close((boil.high-boil.low)*specific_energy_si,2256000))return 38;
+ if(model_temperature(0,2,phase_model)!=0||phase_state(0,2).phase!=Phase::solid)return 39;
+ for(unsigned id=0;id<9;++id)for(double t:{0.,100.,250.,298.15,400.,1000.,2000.,4000.}){
+  auto range=phase_energy_interval(t,id);
+  if(!close(model_temperature(range.low,id,phase_model),t)||
+     !close(model_temperature(range.high,id,phase_model),t))return 40;
+ }
+ Particles migrated({{1e-6,0,0,0,0,thermal_specific_energy(500,2),.001,1,0,2}});
+ migrate_legacy_thermal(migrated);
+ if(!close(model_temperature(migrated.c[5][0],2,phase_model),500))return 41;
+ // Identical temperatures with different phase fractions must not exchange heat.
+ Particles plateau({{1e-6,0,0,0,0,melt.low,.001,1,0,2},{2e-6,.0001,0,0,0,std::midpoint(melt.low,melt.high),.001,1,0,2}});
+ auto unchanged=plateau.c;thermal_diffusion(plateau,1,1,phase_model);
+ if(plateau.c!=unchanged)return 42;
+ // Mixed-material transfer stops at equilibrium even inside a latent plateau.
+ const double water_ice=melt.low*.95,iron_hot=phase_energy_interval(400,0).low;
+ Particles latent({{1e-6,0,0,0,0,water_ice,.001,1,0,2},{1e-6,.0001,0,0,0,iron_hot,.001,1,0,0}});
+ double latent_total=energy_components(latent).thermal;
+ thermal_diffusion(latent,1,1,phase_model);
+ auto water_final=phase_state(latent.c[5][0],2);
+ if(water_final.phase!=Phase::melting||!close(water_final.kelvin,273.15)||
+    !close(model_temperature(latent.c[5][1],0,phase_model),273.15)||
+    std::abs(energy_components(latent).thermal-latent_total)>1e-12*latent_total)return 43;
+ // Radiation can remove latent heat while the temperature stays fixed.
+ Particles phase_rad({{1e-20,0,0,0,0,std::midpoint(melt.low,melt.high),.001,1,0,2}});
+ RadiationEnvironment space{100,{{1e6,1}}};
+ auto rad_old=phase_rad.c[5][0];
+ auto rad_phase=thermal_radiation(phase_rad,.01,space,phase_model);
+ if(!(rad_phase.emitted>0&&phase_rad.c[5][0]<rad_old)||
+    phase_state(phase_rad.c[5][0],2).phase!=Phase::melting)return 44;
+ thermal_radiation(phase_rad,1e15,space,phase_model);
+ if(!close(model_temperature(phase_rad.c[5][0],2,phase_model),100))return 45;
+ // Pressure excludes latent energy; increasing the melt fraction does not
+ // raise the thermal pressure at fixed density in this effective closure.
+ if(!close(pressure_energy(melt.low,2,ThermalWork::phase_aware),
+           pressure_energy(std::midpoint(melt.low,melt.high),2,ThermalWork::phase_aware)))return 46;
+ Particles phase_step({{1e-20,0,0,0,0,phase_energy_interval(200,2).low,.001,1,0,2}});
+ RadiationBudget phase_budget;
+ if(!(hydro_step(phase_step,.01,0,ThermalWork::phase_aware,&space,&phase_budget)>0)||
+    !(phase_budget.emitted>0)||model_temperature(phase_step.c[5][0],2,phase_model)>=200)return 47;
  std::cout<<"SPH web fixture passed\n";
 }
