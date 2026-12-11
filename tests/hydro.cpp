@@ -155,5 +155,20 @@ int main(){
  RadiationBudget phase_budget;
  if(!(hydro_step(phase_step,.01,0,ThermalWork::phase_aware,&space,&phase_budget)>0)||
     !(phase_budget.emitted>0)||model_temperature(phase_step.c[5][0],2,phase_model)>=200)return 47;
+ // Pure vapour uses the ideal-gas specific pressure, with a continuous
+ // blend from condensed to gas at the endpoints of vaporization.
+ const double steam=phase_energy_interval(500,2).low;
+ const double ideal=8.314462618/.01801528*500/specific_energy_si;
+ if(!close(thermal_pressure_specific(steam,2,ThermalWork::phase_aware),ideal)||
+    thermal_sound_squared(steam,2,ThermalWork::phase_aware)<ideal)return 48;
+ const double pb=thermal_pressure_specific(boil.low,2,ThermalWork::phase_aware),
+              pe=thermal_pressure_specific(boil.high,2,ThermalWork::phase_aware),
+              pm=thermal_pressure_specific(std::midpoint(boil.low,boil.high),2,ThermalWork::phase_aware);
+ if(!close(pm,std::midpoint(pb,pe)))return 49;
+ // Smaller-mass parameterization resolves heat exchange at extreme ratios.
+ double light=phase_energy_interval(100,2).low,heavy=phase_energy_interval(200,2).low;
+ phase_pair_relax(heavy,light,1e-6,1e-24,2,2,1);
+ if(!close(model_temperature(light,2,phase_model),200)||
+    !close(model_temperature(heavy,2,phase_model),200))return 50;
  std::cout<<"SPH web fixture passed\n";
 }
