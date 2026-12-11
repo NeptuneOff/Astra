@@ -123,7 +123,8 @@ inline double reactive_hydro_step(Particles& p,double max_dt,ReactionClock& cloc
  const double dt=hydro_step(next,std::min(max_dt,remaining),diffusivity,mode,radiation,&rad);
  if(dt==0)return 0;
  double elapsed=clock.elapsed+dt;
- if(dt>=remaining||elapsed>=clock.interval){
+ // Snap only within the integrator's minimum accepted timestep.
+ if(dt>=remaining||clock.interval-elapsed<=1e-12){
   reaction=thermal_react(next,clock.max_events);elapsed=0;
  }
  p=std::move(next);clock.elapsed=elapsed;
