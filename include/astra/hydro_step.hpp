@@ -2,11 +2,11 @@
 #include "astra/thermal_radiation.hpp"
 #include <utility>
 namespace astra {
-inline double hydro_limit(const Particles& p,const Hydro& f,double max_dt){
+inline double hydro_limit(const Particles& p,const Hydro& f,double max_dt,ThermalWork mode=ThermalWork::local){
  if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
  for(std::size_t i=0;i<p.size();++i){
-  const double t=thermal_coeff[static_cast<unsigned>(p.c[9][i])],h=p.c[6][i];
-  const double sound=std::sqrt(p.c[8][i]+t*(1+t)*p.c[5][i]);
+  const double h=p.c[6][i];
+  const double sound=std::sqrt(p.c[8][i]+thermal_sound_squared(p.c[5][i],static_cast<unsigned>(p.c[9][i]),mode));
   max_dt=std::min({max_dt,.12*h/std::max(sound,1e-30),.12*std::sqrt(h/std::max(1e-30,std::hypot(f.geometry.ax[i],f.geometry.ay[i])))});
  }
  return max_dt;
@@ -23,7 +23,7 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
   return max_dt;
  }
  auto f=hydro(p,mode);
- double dt=hydro_limit(p,f,max_dt);
+ double dt=hydro_limit(p,f,max_dt,mode);
  if(mode!=ThermalWork::shared_legacy){
   for(std::size_t i=0;i<p.size();++i)
    if(f.du[i]<0)dt=std::min(dt,.5*p.c[5][i]/(-f.du[i]));
