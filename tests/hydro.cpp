@@ -98,5 +98,13 @@ int main(){
  env.surface[2].emissivity=2;still=radiant.c;
  try{thermal_radiation(radiant,1,env);return 33;}catch(const std::invalid_argument&){}
  if(radiant.c!=still)return 34;
+ // The hydro step must apply the boundary over its accepted duration only.
+ Particles exposed({{1e-20,0,0,0,0,thermal_specific_energy(1000,0),.001,1,0,0}});
+ auto isolated=exposed;RadiationEnvironment boundary{500,{{1e6,.8}}};
+ RadiationBudget step_budget;
+ const double accepted=hydro_step(exposed,.01,0,ThermalWork::local,&boundary,&step_budget);
+ if(!(accepted>0))return 35;
+ auto expected_budget=thermal_radiation(isolated,accepted,boundary);
+ if(exposed.c[5]!=isolated.c[5]||step_budget.emitted!=expected_budget.emitted)return 36;
  std::cout<<"SPH web fixture passed\n";
 }
