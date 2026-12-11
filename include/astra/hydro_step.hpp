@@ -15,6 +15,7 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
                          ThermalWork mode=ThermalWork::local,
                          const RadiationEnvironment* radiation=nullptr,
                          RadiationBudget* radiation_budget=nullptr){
+ if(p.energy_model!=thermal_model(mode))throw std::invalid_argument("step energy representation");
  if(!std::isfinite(diffusivity)||diffusivity<0)throw std::invalid_argument("invalid diffusivity");
  if(!std::isfinite(max_dt)||max_dt<0)throw std::invalid_argument("invalid timestep");
  if(!p.size()){
@@ -59,14 +60,18 @@ inline double hydro_step(Particles& p,double max_dt,double diffusivity=0,
  }
  return 0;
 }
-struct Energy {double gravity=0,kinetic=0,thermal=0,compression=0;
+struct Energy {double gravity=0,kinetic=0,thermal=0,compression=0,sensible=0,latent=0;
  double total()const{return gravity+kinetic+thermal+compression;}};
 inline Energy energy_components(const Particles& p){
  auto g=direct(p);Energy e;e.gravity=g.gravity;
  for(std::size_t i=0;i<p.size();++i){
   const double m=p.c[0][i],q=std::max(1.,g.rho[i]/p.c[7][i]);
   e.kinetic+=.5*m*(p.c[3][i]*p.c[3][i]+p.c[4][i]*p.c[4][i]);
-  e.thermal+=m*p.c[5][i];
+  const double u=p.c[5][i];
+  e.thermal+=m*u;
+  const double sensible=p.energy_model==ThermalModel::absolute_phase?
+   phase_state(u,static_cast<unsigned>(p.c[9][i])).sensible:u;
+  e.sensible+=m*sensible;e.latent+=m*std::max(0.,u-sensible);
   e.compression+=m*p.c[8][i]*(std::log(q)+1/q-1);
  }
  return e;
