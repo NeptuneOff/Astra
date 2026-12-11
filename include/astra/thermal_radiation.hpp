@@ -24,6 +24,7 @@ struct RadiationBudget {
 inline RadiationBudget thermal_radiation(Particles& p,double dt,
                                           const RadiationEnvironment& env,
                                           ThermalModel model=ThermalModel::legacy_sensible){
+ if(p.energy_model!=model)throw std::invalid_argument("radiation energy representation");
  if(!std::isfinite(dt)||dt<0||!std::isfinite(env.background_kelvin)||
     env.background_kelvin<0||env.surface.size()!=p.size())
   throw std::invalid_argument("radiative environment");
