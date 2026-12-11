@@ -65,6 +65,25 @@ inline double pressure_energy(double u,unsigned material,ThermalWork mode){
  // Latent reservoirs do not directly generate sensible thermal pressure.
  return mode==ThermalWork::phase_aware?phase_state(u,material).sensible:u;
 }
+// Effective specific pressure P/rho. Condensed phases retain the native
+// Mie-Gruneisen-like closure; vapour uses the ideal-gas R*T branch. This is
+// a pressure proxy for the planar reference, not a calibrated multiphase EOS.
+inline double thermal_pressure_specific(double u,unsigned material,ThermalWork mode){
+ const double condensed=thermal_coeff[material]*pressure_energy(u,material,mode);
+ if(mode!=ThermalWork::phase_aware)return condensed;
+ const auto state=phase_state(u,material);
+ if(state.gas==0)return condensed;
+ constexpr std::array<double,9> molar_mass{.055845,0,.01801528,.0586934,0,0,0,0,0};
+ const double gas=8.314462618/molar_mass[material]*state.kelvin/specific_energy_si;
+ return std::lerp(condensed,gas,state.gas);
+}
+inline double thermal_sound_squared(double u,unsigned material,ThermalWork mode){
+ const double t=thermal_coeff[material];
+ const double baseline=t*(1+t)*u;
+ if(mode!=ThermalWork::phase_aware)return baseline;
+ // A deliberately conservative CFL bound for the ideal-gas branch.
+ return std::max(baseline,2*thermal_pressure_specific(u,material,mode));
+}
 inline Hydro hydro(const Particles& p,ThermalWork mode=ThermalWork::local){
  const auto& [m,x,y,vx,vy,u,h,rho0,k,material]=p.c;
  const auto n=p.size();
@@ -82,10 +101,10 @@ inline Hydro hydro(const Particles& p,ThermalWork mode=ThermalWork::local){
   div[i]+=m[j]*d;div[j]+=m[i]*d;curl[i]+=m[j]*z;curl[j]+=m[i]*z;
  });
  for(std::size_t i=0;i<n;++i){
-  double t=thermal_coeff[static_cast<unsigned>(material[i])],inv=1/rho[i];
-  const double sensible=pressure_energy(u[i],static_cast<unsigned>(material[i]),mode);
-  // Total caloric energy gives a conservative CFL proxy across plateaus.
-  sound2[i]=t*(1+t)*u[i];thermal[i]=t*sensible*inv;
+  const auto id=static_cast<unsigned>(material[i]);
+  const double inv=1/rho[i];
+  sound2[i]=thermal_sound_squared(u[i],id,mode);
+  thermal[i]=thermal_pressure_specific(u[i],id,mode)*inv;
   pressure[i]=k[i]*std::max(0.,rho[i]-rho0[i])*inv*inv+thermal[i];
   double d=std::abs(div[i]),z=std::abs(curl[i]);
   const double denominator=d+z+1e-4*rho[i]*std::sqrt(k[i]+sound2[i])/h[i];
