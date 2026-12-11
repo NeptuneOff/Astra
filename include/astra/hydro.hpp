@@ -1,14 +1,11 @@
 #pragma once
-#include "astra/reference.hpp"
+#include "astra/thermal_phase.hpp"
 #include <algorithm>
 namespace astra {
 inline constexpr std::array<double,9> thermal_coeff{.6,.4,.2,.55,.35,.28,.38,.40,.42};
 // Shared with the web chemistry model. u is sensible specific energy above
 // 298.15 K in AU^2/day^2, not temperature; constant heat capacities are an
 // effective condensed-phase approximation, not a phase-dependent EOS.
-inline constexpr std::array<double,9> heat_capacity_si{450,1000,4184,440,710,710,730,575,520};
-inline constexpr double thermal_reference_kelvin=298.15;
-inline constexpr double specific_energy_si=(AU/DAY)*(AU/DAY);
 inline double thermal_temperature(double u,unsigned material){
  if(material>=heat_capacity_si.size()||!std::isfinite(u)||u<0)
   throw std::invalid_argument("thermal state");
@@ -24,7 +21,7 @@ inline double thermal_specific_energy(double kelvin,unsigned material){
 // Exact pair relaxation to a common temperature, conserving m_i*u_i+m_j*u_j.
 // diffusivity is an effective AU^2/day coefficient (not calibrated conductivity).
 // Symmetric sweeps reduce pair-order bias without imposing an explicit CFL cap.
-inline void thermal_diffusion(Particles& p,double dt,double diffusivity){
+inline void thermal_diffusion(Particles& p,double dt,double diffusivity,ThermalModel model=ThermalModel::legacy_sensible){
  if(!std::isfinite(dt)||dt<0||!std::isfinite(diffusivity)||diffusivity<0)
   throw std::invalid_argument("thermal diffusion parameters");
  if(dt==0||diffusivity==0||p.size()<2)return;
@@ -35,6 +32,10 @@ inline void thermal_diffusion(Particles& p,double dt,double diffusivity){
   if(q>=2)return;
   const double weight=1-.5*q;
   const double fraction=-std::expm1(-.5*diffusivity*dt/(hs*hs)*weight*weight);
+  if(model==ThermalModel::absolute_phase){
+   phase_pair_relax(next[i],next[j],m[i],m[j],static_cast<unsigned>(material[i]),static_cast<unsigned>(material[j]),fraction);
+   return;
+  }
   const double ci=heat_capacity_si[static_cast<unsigned>(material[i])];
   const double cj=heat_capacity_si[static_cast<unsigned>(material[j])];
   const double scale=std::max(m[i],m[j]),a=m[i]/scale,b=m[j]/scale;
@@ -56,7 +57,14 @@ inline double grad_over_r(double r,double h){
  return r==0||q>=2?0:10/(7*std::numbers::pi*h*h*h)*(q<1?-3*q+2.25*q*q:-.75*(2-q)*(2-q))/r;
 }
 struct Hydro {Geometry geometry;std::vector<double> du,limiter;};
-enum class ThermalWork { local, shared_legacy };
+enum class ThermalWork { local, shared_legacy, phase_aware };
+inline ThermalModel thermal_model(ThermalWork mode){
+ return mode==ThermalWork::phase_aware?ThermalModel::absolute_phase:ThermalModel::legacy_sensible;
+}
+inline double pressure_energy(double u,unsigned material,ThermalWork mode){
+ // Latent reservoirs do not directly generate sensible thermal pressure.
+ return mode==ThermalWork::phase_aware?phase_state(u,material).sensible:u;
+}
 inline Hydro hydro(const Particles& p,ThermalWork mode=ThermalWork::local){
  const auto& [m,x,y,vx,vy,u,h,rho0,k,material]=p.c;
  const auto n=p.size();
@@ -75,7 +83,9 @@ inline Hydro hydro(const Particles& p,ThermalWork mode=ThermalWork::local){
  });
  for(std::size_t i=0;i<n;++i){
   double t=thermal_coeff[static_cast<unsigned>(material[i])],inv=1/rho[i];
-  sound2[i]=t*(1+t)*u[i];thermal[i]=t*u[i]*inv;
+  const double sensible=pressure_energy(u[i],static_cast<unsigned>(material[i]),mode);
+  // Total caloric energy gives a conservative CFL proxy across plateaus.
+  sound2[i]=t*(1+t)*u[i];thermal[i]=t*sensible*inv;
   pressure[i]=k[i]*std::max(0.,rho[i]-rho0[i])*inv*inv+thermal[i];
   double d=std::abs(div[i]),z=std::abs(curl[i]);
   const double denominator=d+z+1e-4*rho[i]*std::sqrt(k[i]+sound2[i])/h[i];
