@@ -27,3 +27,10 @@ No measured native performance gains. No playable build yet.
 - Zero stiffness is accepted for pressureless particles; negative stiffness remains invalid (1f6d25c).
 - Linux and Windows Release configure, build and CTest all passed in https://github.com/NeptuneOff/Astra/actions/runs/48683409894.
 - Next numerical gate: long-duration hydro conservation and timestep convergence; chemistry still unported. No benchmark or desktop release validated.
+
+## 2026-12-11: thermal refactor
+- Material-specific constant heat capacities and conversion between saved specific sensible energy and kelvin (298.15 K reference); conservative temperature-driven conduction with symmetric pair sweeps.
+- Local thermal pressure work and symmetric viscous dissipation are the native default. Negative-energy trial steps are rejected and subdivided, not clipped. Explicit shared legacy mode retains the original web fixture.
+- Conduction regressions passed push CI 48778900983; work/expansion/compression regressions passed 48779072741.
+- Optional radiative exchange uses explicit exposed 3D surface area, emissivity and background temperature; implicit bounded integration and signed energy ledger. No automatic surface area inference from planar SPH. Integrated over accepted hydro duration; latest CI pending at time of writing.
+- Remaining: phase-dependent heat capacities, latent heats, phase EOS and thermal-mechanical transitions, absolute-zero energy representation/save migration, calibrated conductivity and surface exposure, chemistry coupling, operator-split convergence and long-duration closed/open-system energy tests. No claim of full thermal or web/native parity.
