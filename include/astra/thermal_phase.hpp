@@ -5,7 +5,6 @@ namespace astra {
 inline constexpr std::array<double,9> heat_capacity_si{450,1000,4184,440,710,710,730,575,520};
 inline constexpr double thermal_reference_kelvin=298.15;
 inline constexpr double specific_energy_si=(AU/DAY)*(AU/DAY);
-enum class ThermalModel { legacy_sensible, absolute_phase };
 enum class Phase { solid, melting, liquid, boiling, gas, unmodelled };
 struct PhaseMaterial {
  double cs,cl,cg,tm,tb,lf,lv;
@@ -76,9 +75,11 @@ inline double migrate_legacy_energy(double u,unsigned id){
  return phase_energy_interval(model_temperature(u,id,ThermalModel::legacy_sensible),id).low;
 }
 inline void migrate_legacy_thermal(Particles& p){
+ if(p.energy_model!=ThermalModel::legacy_sensible)throw std::invalid_argument("thermal state already absolute");
  auto next=p.c[5];
  for(std::size_t i=0;i<p.size();++i)next[i]=migrate_legacy_energy(next[i],static_cast<unsigned>(p.c[9][i]));
  p.c[5].swap(next);
+ p.energy_model=ThermalModel::absolute_phase;
 }
 // Pair equilibration in energy space. Bisection finds the first equal
 // temperature without arbitrarily repartitioning latent energy on plateaus.
